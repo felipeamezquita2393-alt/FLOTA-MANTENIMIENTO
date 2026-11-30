@@ -109,6 +109,11 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .rep-sec-hdr small{font-size:12px;color:var(--text3)}
 .rep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-bottom:16px}
 @media(max-width:640px){.rep-grid{grid-template-columns:1fr}}
+.rep-placas{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);min-height:42px;cursor:text}
+.rep-placas input{border:none!important;outline:none;flex:1;min-width:200px;padding:4px!important;background:transparent;text-transform:uppercase}
+.rep-placas input::placeholder{text-transform:none}
+.rep-chip{display:inline-flex;align-items:center;gap:4px;background:var(--blue-light,#E3F2FD);color:var(--blue-dark,#0D47A1);font-weight:700;font-size:12px;padding:4px 6px 4px 10px;border-radius:14px}
+.rep-chip button{border:none;background:none;cursor:pointer;font-size:14px;line-height:1;color:inherit;padding:0 2px}
 </style>
 <base target="_blank">
 </head>
@@ -1594,7 +1599,7 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
           <div class="field"><label>Desde *</label><input type="date" id="rep-desde"></div>
           <div class="field"><label>Hasta *</label><input type="date" id="rep-hasta"></div>
           <div class="field"><label>Regional</label>
-            <select id="rep-regional"><option value="">Todas las regionales</option></select>
+            <select id="rep-regional" onchange="cargarPlacasRep()"><option value="">Todas las regionales</option></select>
           </div>
           <div class="field"><label>Estado checklist</label>
             <select id="rep-estado">
@@ -1603,6 +1608,15 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
               <option value="ok">Sin fallas</option>
             </select>
           </div>
+        </div>
+        <div class="field" style="margin-top:4px">
+          <label>Placas <span style="font-weight:400;color:var(--text3)">(opcional · vacío = todas · aplica a los reportes de vehículos)</span></label>
+          <div class="rep-placas" onclick="document.getElementById('rep-placa-inp').focus()">
+            <span id="rep-placas-chips"></span>
+            <input id="rep-placa-inp" list="rep-placas-dl" autocomplete="off" placeholder="Escribe una o varias placas y presiona Enter" onkeydown="teclaPlacaRep(event)" onchange="agregarPlacaRep(this.value)">
+            <button type="button" class="btn btn-sm" id="rep-placas-limpiar" style="display:none" onclick="event.stopPropagation();_repPlacas=[];pintarPlacasRep()">Quitar todas</button>
+          </div>
+          <datalist id="rep-placas-dl"></datalist>
         </div>
       </div>
 
@@ -4749,6 +4763,7 @@ function initReportes(){
   if(!verTodas()&&REGIONAL_ID){while(sel.options.length)sel.remove(0);sel.add(new Option(rNombre(REGIONAL_ID),REGIONAL_ID));sel.disabled=true;}
   document.getElementById('rep-preview-card').style.display='none';
   aplicarPermisosReportes();
+  cargarPlacasRep();
 }
 
 async function fetchChecklists(){
@@ -4764,6 +4779,7 @@ async function fetchChecklists(){
     .order('fecha',{ascending:false});
   if(regF)q=q.eq('regional_id',regF);
   else if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+  q=repFiltroCl(q);
   if(estF==='fallas')q=q.eq('tiene_fallas',true);
   if(estF==='ok')q=q.eq('tiene_fallas',false);
 
@@ -4784,7 +4800,7 @@ async function previsualizarChecklist(){
     const fallas=Object.entries(LABELS_CL).filter(([k])=>c[k]===false).map(([,v])=>v);
     return`<tr>
       <td>${fmtF(c.fecha)}</td>
-      <td style="font-weight:600">${esc(c.vehiculos?.placa||'—')}</td>
+      <td style="font-weight:600">${esc(placaCl(c))}</td>
       <td style="font-size:12px">${esc(rNombre(c.regional_id))}</td>
       <td>${esc(c.conductor_nombre||'—')}</td>
       <td>${c.km_inicio?c.km_inicio.toLocaleString('es-CO')+' km':'—'}</td>
@@ -4810,7 +4826,7 @@ async function generarReporteChecklist(){
     const filas=data.map(c=>{
       const row={
         'Fecha':c.fecha,
-        'Placa':c.vehiculos?.placa||'—',
+        'Placa':placaCl(c),
         'Tipo vehículo':c.vehiculos?.tipo||'—',
         'Figura':c.vehiculos?.figura||'—',
         'Regional':rNombre(c.regional_id),
@@ -4863,7 +4879,7 @@ async function generarReporteChecklist(){
     XLSX.utils.book_append_sheet(wb,ws2,'Resumen fallas');
 
     // Descargar
-    const fname=`Checklists_${desde}_${hasta}.xlsx`;
+    const fname=`Checklists${sufPlacas()}_${desde}_${hasta}.xlsx`;
     XLSX.writeFile(wb,fname);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
@@ -4871,6 +4887,59 @@ async function generarReporteChecklist(){
 }
 
 
+
+// ── Filtro de placas de los reportes ──
+let _repVhs=[],_repPlacas=[];
+const placaCl=c=>c.vehiculos?.placa||(c.vehiculo_tercero_id&&_repVhs.find(v=>v.tercero&&v.id===c.vehiculo_tercero_id)?.placa)||'—';
+const normPlaca=p=>String(p||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+async function cargarPlacasRep(){
+  const reg=document.getElementById('rep-regional').value||(verTodas()?'':REGIONAL_ID)||'';
+  let qv=db.from('vehiculos').select('id,placa,regional_id,activo');
+  let qt=db.from('vehiculos_terceros').select('id,placa,regional_id');
+  if(reg){qv=qv.eq('regional_id',reg);qt=qt.eq('regional_id',reg);}
+  const[rv,rt]=await Promise.all([qv,qt]);
+  _repVhs=[...(rv.data||[]).map(v=>({...v,tercero:false})),...(rt.error?[]:(rt.data||[])).map(v=>({...v,tercero:true}))]
+    .map(v=>({...v,pn:normPlaca(v.placa)})).sort((a,b)=>a.pn.localeCompare(b.pn));
+  const dl=document.getElementById('rep-placas-dl');
+  if(dl)dl.innerHTML=[...new Set(_repVhs.map(v=>v.pn))].map(p=>`<option value="${esc(p)}">`).join('');
+  const antes=_repPlacas.length;
+  _repPlacas=_repPlacas.filter(p=>_repVhs.some(v=>v.pn===p));
+  if(antes&&_repPlacas.length<antes)toast('Se quitaron placas que no son de la regional elegida');
+  pintarPlacasRep();
+}
+function teclaPlacaRep(ev){
+  if(ev.key==='Enter'||ev.key===','||ev.key===' '){ev.preventDefault();agregarPlacaRep(ev.target.value);}
+  else if(ev.key==='Backspace'&&!ev.target.value&&_repPlacas.length){_repPlacas.pop();pintarPlacasRep();}
+}
+function agregarPlacaRep(txt){
+  const inp=document.getElementById('rep-placa-inp');
+  const partes=String(txt||'').split(/[\s,;]+/).map(normPlaca).filter(Boolean);
+  const malas=[];
+  partes.forEach(p=>{
+    if(!_repVhs.some(v=>v.pn===p)){malas.push(p);return;}
+    if(!_repPlacas.includes(p))_repPlacas.push(p);
+  });
+  inp.value='';
+  if(malas.length)toast(`No se encontró la placa ${malas.join(', ')}${document.getElementById('rep-regional').value?' en la regional elegida':''}`,true);
+  pintarPlacasRep();
+}
+function pintarPlacasRep(){
+  const box=document.getElementById('rep-placas-chips');if(!box)return;
+  box.innerHTML=_repPlacas.map(p=>`<span class="rep-chip">${esc(p)}<button type="button" title="Quitar" onclick="event.stopPropagation();_repPlacas=_repPlacas.filter(x=>x!=='${p}');pintarPlacasRep()">×</button></span>`).join('');
+  document.getElementById('rep-placas-limpiar').style.display=_repPlacas.length>1?'':'none';
+  document.getElementById('rep-placa-inp').placeholder=_repPlacas.length?'Agregar otra placa…':'Escribe una o varias placas y presiona Enter';
+}
+const repPlacasSel=()=>{const inp=document.getElementById('rep-placa-inp');if(inp&&inp.value.trim())agregarPlacaRep(inp.value);return _repPlacas.length?new Set(_repPlacas):null;};
+const SIN_ID='00000000-0000-0000-0000-000000000000';
+function repVhIds(){const sel=repPlacasSel();if(!sel)return null;const ids=_repVhs.filter(v=>!v.tercero&&sel.has(v.pn)).map(v=>v.id);return ids.length?ids:[SIN_ID];}
+function repTercIds(){const sel=repPlacasSel();if(!sel)return null;const ids=_repVhs.filter(v=>v.tercero&&sel.has(v.pn)).map(v=>v.id);return ids.length?ids:[SIN_ID];}
+// Agrega el filtro de placas a una consulta (col = columna con el id del vehículo)
+function repFiltroVh(q,col='vehiculo_id'){const ids=repVhIds();return ids?q.in(col,ids):q;}
+// Checklists: también los de vehículos terceros
+function repFiltroCl(q){const ids=repVhIds();if(!ids)return q;return q.or(`vehiculo_id.in.(${ids.join(',')}),vehiculo_tercero_id.in.(${repTercIds().join(',')})`);}
+const repPlacaOk=placa=>{const sel=repPlacasSel();return!sel||sel.has(normPlaca(placa));};
+const sufPlacas=()=>_repPlacas.length?'_'+(_repPlacas.length<=3?_repPlacas.join('_'):_repPlacas.slice(0,3).join('_')+`_y_${_repPlacas.length-3}_mas`):'';
+const textoPlacas=()=>_repPlacas.length?_repPlacas.join(', '):'Todas';
 // ── REPORTES · Calidad, BPM, Personal y Conductores ─────────────
 // Visibilidad de cada tarjeta según el usuario (la base de datos igual limita lo que trae cada consulta)
 function aplicarPermisosReportes(){
@@ -4887,7 +4956,9 @@ function repFiltros(){
   if(desde>hasta){toast('La fecha "Desde" es posterior a "Hasta"',true);return null;}
   const reg=document.getElementById('rep-regional').value||(verTodas()?'':REGIONAL_ID)||'';
   const regs=reg?regionales.filter(r=>r.id===reg):regionales.slice();
-  return{desde,hasta,reg,regs,etq:reg?rNombre(reg):'Todas',sufijo:`${reg?slugRep(rNombre(reg))+'_':''}${desde}_${hasta}`};
+  repPlacasSel();
+  return{desde,hasta,reg,regs,etq:reg?rNombre(reg):'Todas',sufijo:`${reg?slugRep(rNombre(reg))+'_':''}${desde}_${hasta}`,
+    sufVh:`${reg?slugRep(rNombre(reg))+'_':''}${sufPlacas().slice(1)}${_repPlacas.length?'_':''}${desde}_${hasta}`};
 }
 const slugRep=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
 async function repEjecutar(btn,fn){
@@ -4917,7 +4988,7 @@ function libroRep(hojas,archivo,portada){
   toast('Reporte descargado ✓');
 }
 function portadaRep(titulo,f,extra=[]){
-  return[[titulo],[],['Regional',f.etq],...(f.desde?[['Periodo',`${fmtF(f.desde)} a ${fmtF(f.hasta)}`]]:[]),['Generado',new Date().toLocaleString('es-CO')],['Por',USER_EMAIL||''],...extra];
+  return[[titulo],[],['Regional',f.etq],...(f.conPlacas&&_repPlacas.length?[['Placas',textoPlacas()]]:[]),...(f.desde?[['Periodo',`${fmtF(f.desde)} a ${fmtF(f.hasta)}`]]:[]),['Generado',new Date().toLocaleString('es-CO')],['Por',USER_EMAIL||''],...extra];
 }
 const pctRep=(a,b)=>b?Math.round(a/b*1000)/10:null;
 const ESTADO_TXT=e=>AUD_EST[e]?.t||e||'';
@@ -4936,8 +5007,15 @@ async function repAuditoria(){
   const f=repFiltros();if(!f)return;
   const datos=await auditoriaRegs(f.regs);
   const resumen=[],requisitos=[],detalle=[],pend=[];
+  const sel=repPlacasSel();
   datos.forEach(({reg,d})=>{
-    const res=d.res;
+    // Con placas elegidas: solo los requisitos por vehículo y solo esas placas
+    const res=!sel?d.res:d.res.map(r=>{
+      const items=r.items.filter(i=>i.vehiculo&&sel.has(normPlaca(i.vehiculo.placa)));
+      if(!items.length)return null;
+      const peor=items.reduce((a,i)=>(SEV_AUD[i.estado]??9)<(SEV_AUD[a]??9)?i.estado:a,'vigente');
+      return{...r,items,estado:peor,detalle:`${items.filter(i=>alDiaEst(i.estado)).length} de ${items.length} vehículo(s) al día`};
+    }).filter(Boolean);
     const elems=[];res.forEach(r=>{if(r.items.length)r.items.forEach(i=>elems.push(i.estado));else elems.push(r.estado);});
     const c=e=>elems.filter(x=>e.includes(x)).length;
     resumen.push({'Regional':reg.nombre,'Requisitos':res.length,'Requisitos al día':res.filter(r=>alDiaEst(r.estado)).length,
@@ -4959,7 +5037,7 @@ async function repAuditoria(){
   });
   pend.sort((a,b)=>a._s-b._s||String(a['Vence']).localeCompare(String(b['Vence'])));pend.forEach(p=>delete p._s);
   libroRep([['Resumen por regional',resumen],['Requisitos',requisitos],['Pendientes por resolver',pend],['Detalle',detalle]],
-    `Informe_auditoria_${f.reg?slugRep(f.etq)+'_':''}${hoy()}.xlsx`,portadaRep('Informe de cumplimiento de auditoría (Calidad)',{etq:f.etq},[['Corte',fmtF(hoy())],[],['Nota','"Por vencer" cuenta como al día; solo es un aviso para renovar a tiempo.']]));
+    `Informe_auditoria_${f.reg?slugRep(f.etq)+'_':''}${sufPlacas().slice(1)}${_repPlacas.length?'_':''}${hoy()}.xlsx`,portadaRep('Informe de cumplimiento de auditoría (Calidad)',{etq:f.etq,conPlacas:1},[['Corte',fmtF(hoy())],[],['Nota','"Por vencer" cuenta como al día; solo es un aviso para renovar a tiempo.']]));
 }
 
 // 2) Documentos de conductores (matriz)
@@ -5002,7 +5080,7 @@ async function repDocsVehiculosAud(){
   const matriz=[],renovar=[];
   datos.forEach(({reg,d})=>{
     const porReq={};(d.resAll||d.res).forEach(r=>porReq[r.req.k]=r);
-    (d.vhs||[]).forEach(v=>{
+    (d.vhs||[]).filter(v=>repPlacaOk(v.placa)).forEach(v=>{
       const fila={'Regional':reg.nombre,'Placa':v.placa,'Tipo':v.tipo||''};let ok=0,n=0;
       reqs.forEach(req=>{
         if(req.soloRefrigerado&&v.ambiente!=='refrigerado'){fila[`${req.nombre} · vence`]='';fila[`${req.nombre} · estado`]='No aplica';return;}
@@ -5016,8 +5094,8 @@ async function repDocsVehiculosAud(){
     });
   });
   renovar.sort((a,b)=>a._s-b._s||a._d-b._d);renovar.forEach(r=>{delete r._s;delete r._d;});
-  libroRep([['Matriz vehículos',matriz],['Por renovar',renovar]],`Documentos_vehiculos_calidad_${f.reg?slugRep(f.etq)+'_':''}${hoy()}.xlsx`,
-    portadaRep('Documentos de vehículos (Calidad)',{etq:f.etq},[['Corte',fmtF(hoy())],['Vehículos',matriz.length],['Nota','SOAT y tecnomecánica están en el reporte "Documentos por vencer".']]));
+  libroRep([['Matriz vehículos',matriz],['Por renovar',renovar]],`Documentos_vehiculos_calidad_${f.reg?slugRep(f.etq)+'_':''}${sufPlacas().slice(1)}${_repPlacas.length?'_':''}${hoy()}.xlsx`,
+    portadaRep('Documentos de vehículos (Calidad)',{etq:f.etq,conPlacas:1},[['Corte',fmtF(hoy())],['Vehículos',matriz.length],['Nota','SOAT y tecnomecánica están en el reporte "Documentos por vencer".']]));
 }
 
 // 4) Verificaciones BPM (conductores) e inspecciones BPM (vehículos)
@@ -5030,6 +5108,7 @@ async function repBPM(tipo){
   let qb=esVh?db.from('vehiculos').select('id,placa,tipo,regional_id').eq('activo',true).neq('tipo','remolque').order('placa')
              :db.from('conductores').select('id,nombre,cedula,cargo,regional_id').eq('activo',true).order('nombre');
   if(f.reg){qv=qv.eq('regional_id',f.reg);qb=qb.eq('regional_id',f.reg);}
+  if(esVh){qv=repFiltroVh(qv);qb=repFiltroVh(qb,'id');}
   const[rv,rb]=await Promise.all([qv,qb]);
   if(rv.error)throw rv.error;
   const V=rv.data||[],base=rb.error?[]:(rb.data||[]);
@@ -5064,7 +5143,7 @@ async function repBPM(tipo){
       'Puntos que no cumplieron':vs.reduce((a,x)=>a+(x.no_cumple||0),0)};});
   const t=esVh?'Inspecciones BPM de vehículos':'Verificaciones BPM de conductores';
   libroRep([['Resumen por regional',resumen],[esVh?'Inspecciones':'Verificaciones',lista],['Cumplimiento por punto',puntos],['Respuestas',resp],['Cobertura',cob]],
-    `${esVh?'Inspecciones_BPM_vehiculos':'Verificaciones_BPM_conductores'}_${f.sufijo}.xlsx`,portadaRep(t,f,[[esVh?'Inspecciones':'Verificaciones',V.length]]));
+    `${esVh?'Inspecciones_BPM_vehiculos':'Verificaciones_BPM_conductores'}_${esVh?f.sufVh:f.sufijo}.xlsx`,portadaRep(t,{...f,conPlacas:esVh},[[esVh?'Inspecciones':'Verificaciones',V.length]]));
 }
 
 // 5) Hallazgos BPM y medidas tomadas
@@ -5074,6 +5153,8 @@ async function repHallazgos(){
   let qa=db.from('bpm_hallazgos').select('*').eq('estado','abierto').order('fecha',{ascending:true});
   let qt=db.from('bpm_hallazgos').select('tipo,conductor_id,vehiculo_id,persona_nombre,placa,item_k,item_texto,fecha');
   if(f.reg){qp=qp.eq('regional_id',f.reg);qa=qa.eq('regional_id',f.reg);qt=qt.eq('regional_id',f.reg);}
+  // Con placas elegidas: solo los hallazgos de esos vehículos
+  qp=repFiltroVh(qp);qa=repFiltroVh(qa);qt=repFiltroVh(qt);
   const[rp,ra,rt]=await Promise.all([qp,qa,qt]);
   if(rp.error)throw rp.error;
   const H=rp.data||[],A=ra.data||[],T=rt.data||[];
@@ -5095,7 +5176,7 @@ async function repHallazgos(){
   const reinc=Object.values(rc).filter(r=>r.n>1&&H.some(x=>claveP(x)===claveP(r.y)&&x.item_k===r.y.item_k))
     .map(r=>({'Tipo':r.y.tipo==='vehiculo'?'Vehículo':'Conductor',[`Conductor / vehículo`]:quien(r.y),'Punto':r.y.item_texto||BPM_TXT(r.y.item_k),'Veces (histórico)':r.n,'Última vez':r.ult})).sort((a,b)=>b['Veces (histórico)']-a['Veces (histórico)']);
   libroRep([['Resumen',{aoa:kpi}],['Hallazgos del periodo',H.map(fila)],['Abiertos a hoy',A.map(fila)],['Por punto',Object.values(pp).sort((a,b)=>b['Hallazgos']-a['Hallazgos'])],['Reincidencias',reinc]],
-    `Hallazgos_BPM_${f.sufijo}.xlsx`,portadaRep('Hallazgos BPM y medidas tomadas',f));
+    `Hallazgos_BPM_${f.sufVh}.xlsx`,portadaRep('Hallazgos BPM y medidas tomadas',{...f,conPlacas:1}));
 }
 
 // 6) Personal: datos de rotación (se cargan una sola vez)
@@ -5208,6 +5289,7 @@ async function generarReporteMantenimiento(){
       .gte('fecha_entrada',desde).lte('fecha_entrada',hasta)
       .order('fecha_entrada',{ascending:false});
     if(regF)q=q.eq('regional_id',regF);
+    q=repFiltroVh(q);
     const{data,error}=await q;
     if(error)throw error;
 
@@ -5283,7 +5365,7 @@ async function generarReporteMantenimiento(){
     const ws2=XLSX.utils.json_to_sheet(resumen);
     ws2['!cols']=[{wch:10},{wch:16},{wch:16},{wch:14},{wch:20},{wch:14}];
     XLSX.utils.book_append_sheet(wb,ws2,'Resumen por vehículo');
-    XLSX.writeFile(wb,`Mantenimiento_${desde}_${hasta}.xlsx`);
+    XLSX.writeFile(wb,`Mantenimiento${sufPlacas()}_${desde}_${hasta}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -5304,6 +5386,7 @@ async function generarReporteDocumentos(){
       .lte('fecha_vencimiento',hastaStr)
       .order('fecha_vencimiento',{ascending:true});
     if(regF)q=q.eq('regional_id',regF);
+    q=repFiltroVh(q);
     const{data,error}=await q;
     if(error)throw error;
 
@@ -5330,7 +5413,7 @@ async function generarReporteDocumentos(){
     const ws=XLSX.utils.json_to_sheet(filas);
     ws['!cols']=[{wch:16},{wch:10},{wch:10},{wch:10},{wch:14},{wch:20},{wch:18},{wch:16},{wch:16},{wch:16},{wch:14},{wch:12}];
     XLSX.utils.book_append_sheet(wb,ws,'Documentos');
-    XLSX.writeFile(wb,`Documentos_${hoy()}.xlsx`);
+    XLSX.writeFile(wb,`Documentos${sufPlacas()}_${hoy()}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -5348,12 +5431,14 @@ async function generarReporteDisponibilidad(){
 
     let qv=db.from('vehiculos').select('id,placa,regional_id').eq('activo',true).eq('figura','titular').neq('tipo','remolque');
     if(regF)qv=qv.eq('regional_id',regF);
+    qv=repFiltroVh(qv,'id');
     const{data:vhs}=await qv;
 
     let qe=db.from('eventos_mantenimiento')
       .select('id,vehiculo_id,fecha_entrada,hora_entrada,fecha_salida,hora_salida,regional_id')
       .lte('fecha_entrada',hasta).or(`fecha_salida.gte.${desde},fecha_salida.is.null`);
     if(regF)qe=qe.eq('regional_id',regF);
+    qe=repFiltroVh(qe);
     const{data:eventos}=await qe;
 
     let qr=db.from('reemplazos_activos').select('evento_id,titular_id,fecha_inicio,fecha_fin').eq('activo',true);
@@ -5399,7 +5484,7 @@ async function generarReporteDisponibilidad(){
     const ws=XLSX.utils.json_to_sheet(filas);
     ws['!cols']=[{wch:16},{wch:10},{wch:14},{wch:12},{wch:12},{wch:18},{wch:16}];
     XLSX.utils.book_append_sheet(wb,ws,'Disponibilidad');
-    XLSX.writeFile(wb,`Disponibilidad_${desde}_${hasta}.xlsx`);
+    XLSX.writeFile(wb,`Disponibilidad${sufPlacas()}_${desde}_${hasta}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -5415,6 +5500,7 @@ async function generarReporteCriticidad(){
       .select('fecha,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,criticidad,fuente,observaciones,regional_id,vehiculos(placa,tipo,figura)')
       .order('fecha',{ascending:false});
     if(regF)q=q.eq('regional_id',regF);
+    q=repFiltroVh(q);
     const{data,error}=await q;if(error)throw error;
 
     // Solo último registro por vehículo
@@ -5440,7 +5526,7 @@ async function generarReporteCriticidad(){
     const ws=XLSX.utils.json_to_sheet(filas);
     ws['!cols']=[{wch:16},{wch:10},{wch:10},{wch:10},{wch:14},{wch:14},{wch:14},{wch:16},{wch:18},{wch:20},{wch:12},{wch:30}];
     XLSX.utils.book_append_sheet(wb,ws,'Criticidad');
-    XLSX.writeFile(wb,`Criticidad_${hoy()}.xlsx`);
+    XLSX.writeFile(wb,`Criticidad${sufPlacas()}_${hoy()}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -5457,9 +5543,10 @@ async function generarReporteFallas(){
     if(!desde||!hasta){toast('Selecciona un rango de fechas',true);return;}
 
     let q=db.from('checklists')
-      .select('vehiculo_id,regional_id,soat,tecnomecanica,luces,llantas,nivel_aceite,nivel_agua,sin_fugas,frenos,pito_reversa,extintor,botiquin,cinturon,plataforma,termo_refrigeracion,furgon_interno,vehiculos(placa,tipo)')
+      .select('vehiculo_id,vehiculo_tercero_id,regional_id,soat,tecnomecanica,luces,llantas,nivel_aceite,nivel_agua,sin_fugas,frenos,pito_reversa,falla_motor,extintor,botiquin,cinturon,plataforma,termo_refrigeracion,furgon_interno,dano_furgon_interno,vehiculos(placa,tipo)')
       .gte('fecha',desde).lte('fecha',hasta);
     if(regF)q=q.eq('regional_id',regF);
+    q=repFiltroCl(q);
     const{data,error}=await q;if(error)throw error;
 
     const ITEMS_CL=['soat','tecnomecanica','luces','llantas','nivel_aceite','nivel_agua','sin_fugas','frenos','pito_reversa','falla_motor','extintor','botiquin','cinturon','plataforma','termo_refrigeracion','furgon_interno','dano_furgon_interno'];
@@ -5468,7 +5555,7 @@ async function generarReporteFallas(){
     // Agrupar por vehículo
     const porVh={};
     (data||[]).forEach(c=>{
-      const placa=c.vehiculos?.placa||'—';
+      const placa=placaCl(c);
       if(!porVh[placa])porVh[placa]={placa,regional:rNombre(c.regional_id),checklists:0,fallasPorItem:{}};
       porVh[placa].checklists++;
       ITEMS_CL.forEach(k=>{
@@ -5503,7 +5590,7 @@ async function generarReporteFallas(){
     const ws2=XLSX.utils.json_to_sheet(resumenItems);
     ws2['!cols']=[{wch:22},{wch:12},{wch:10},{wch:12}];
     XLSX.utils.book_append_sheet(wb,ws2,'Fallas por ítem');
-    XLSX.writeFile(wb,`Fallas_${desde}_${hasta}.xlsx`);
+    XLSX.writeFile(wb,`Fallas${sufPlacas()}_${desde}_${hasta}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -5882,11 +5969,13 @@ async function generarReporteLavados(){
     // Vehículos
     let qv=db.from('vehiculos').select('id,placa,tipo,figura,regional_id,es_tercero').eq('activo',true).neq('tipo','remolque').order('placa');
     if(regF)qv=qv.eq('regional_id',regF);
+    qv=repFiltroVh(qv,'id');
     const{data:vhs}=await qv;
 
     // Lavados del mes
     let ql=db.from('lavados').select('id,vehiculo_id,regional_id,fecha,hora,tipo,estado,observacion,lavo,desinf_furgon,desinf_cabina,contacto_10min,apto,recibe_nombre,recibe_cedula').gte('fecha',desde).lte('fecha',hasta);
     if(regF)ql=ql.eq('regional_id',regF);
+    ql=repFiltroVh(ql);
     const{data:lavs}=await ql;
 
     // Detalle por vehículo
@@ -5948,7 +6037,7 @@ async function generarReporteLavados(){
     XLSX.utils.book_append_sheet(wb,ws2,'Detalle');
 
     const mesLabel=new Date(y,m-1,1).toLocaleDateString('es-CO',{month:'long',year:'numeric'});
-    XLSX.writeFile(wb,`Lavados_${mesLabel}.xlsx`);
+    XLSX.writeFile(wb,`Lavados${sufPlacas()}_${mesLabel}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -9594,6 +9683,7 @@ async function generarReporteAlertas(){
       .lte('updated_at',hasta+'T23:59:59')
       .order('updated_at',{ascending:false});
     if(regF)q=q.eq('regional_id',regF);
+    q=repFiltroVh(q);
     const{data,error}=await q;if(error)throw error;
 
     if(!data?.length){toast('Sin alertas resueltas en este periodo',true);return;}
@@ -9643,7 +9733,7 @@ async function generarReporteAlertas(){
     const ws2=XLSX.utils.json_to_sheet(filasRes);
     ws2['!cols']=[{wch:25},{wch:10},{wch:22}];
     XLSX.utils.book_append_sheet(wb,ws2,'Resumen por tipo');
-    XLSX.writeFile(wb,`Alertas_${desde}_${hasta}.xlsx`);
+    XLSX.writeFile(wb,`Alertas${sufPlacas()}_${desde}_${hasta}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
@@ -9665,6 +9755,7 @@ async function generarReporteNovedades(){
       .lte('fecha_inicio',hasta+'T23:59:59')
       .order('fecha_inicio',{ascending:false});
     if(regF)q=q.eq('regional_id',regF);
+    q=repFiltroVh(q);
     const{data,error}=await q;if(error)throw error;
 
     if(!data?.length){toast('Sin novedades en este periodo',true);return;}
@@ -9709,7 +9800,7 @@ async function generarReporteNovedades(){
     const ws2=XLSX.utils.json_to_sheet(filasRes);
     ws2['!cols']=[{wch:22},{wch:8},{wch:8},{wch:14},{wch:16}];
     XLSX.utils.book_append_sheet(wb,ws2,'Resumen por tipo');
-    XLSX.writeFile(wb,`Novedades_${desde}_${hasta}.xlsx`);
+    XLSX.writeFile(wb,`Novedades${sufPlacas()}_${desde}_${hasta}.xlsx`);
     toast('Reporte descargado ✓');
   }catch(e){toast('Error: '+e.message,true);}
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel';}
