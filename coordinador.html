@@ -114,6 +114,8 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .rep-placas input::placeholder{text-transform:none}
 .rep-chip{display:inline-flex;align-items:center;gap:4px;background:var(--blue-light,#E3F2FD);color:var(--blue-dark,#0D47A1);font-weight:700;font-size:12px;padding:4px 6px 4px 10px;border-radius:14px}
 .rep-chip button{border:none;background:none;cursor:pointer;font-size:14px;line-height:1;color:inherit;padding:0 2px}
+.al-filtros{display:grid;grid-template-columns:minmax(120px,1fr) minmax(200px,2fr) minmax(110px,1fr) auto;gap:10px;margin-bottom:8px}
+@media(max-width:700px){.al-filtros{grid-template-columns:1fr 1fr}}
 </style>
 <base target="_blank">
 </head>
@@ -1250,11 +1252,24 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
     <div id="page-alertas" class="page">
       <div class="card">
         <div class="card-hdr"><span class="card-title">Alertas activas</span><span class="badge b-red" id="badge-al-page">0</span></div>
+        <div class="al-filtros">
+          <div class="field"><label>Placa</label>
+            <input id="al-f-placa" list="al-placas-dl" autocomplete="off" placeholder="Todas" oninput="pintarAlertas()" style="text-transform:uppercase">
+            <datalist id="al-placas-dl"></datalist></div>
+          <div class="field"><label>Tipo de falla / mantenimiento</label>
+            <select id="al-f-tipo" onchange="pintarAlertas()"><option value="">Todos</option></select></div>
+          <div class="field"><label>Prioridad</label>
+            <select id="al-f-prio" onchange="pintarAlertas()"><option value="">Todas</option><option value="alta">Alta</option><option value="media">Media</option><option value="baja">Baja</option></select></div>
+          <div class="field" style="justify-content:flex-end;flex-direction:row;gap:6px;align-items:flex-end">
+            <button class="btn btn-sm" onclick="limpiarFiltrosAlertas()">Limpiar</button>
+            <button class="btn btn-sm" onclick="exportarAlertasFiltradas()">⬇ Excel</button></div>
+        </div>
+        <div id="al-f-info" style="font-size:12px;color:var(--text2);margin:0 0 8px"></div>
         <div class="tbl-wrap">
           <table><thead><tr>
-            <th>Placa</th><th>Regional</th><th>Mantenimiento</th><th>Vence/KM</th><th>Urgencia</th><th></th>
+            <th>Placa</th><th>Regional</th><th>Falla / mantenimiento</th><th>Detalle / vence</th><th>Reportada</th><th>Prioridad / urgencia</th><th></th>
           </tr></thead>
-          <tbody id="alertas-body"><tr><td colspan="6" class="loading"><div class="spinner"></div></td></tr></tbody>
+          <tbody id="alertas-body"><tr><td colspan="7" class="loading"><div class="spinner"></div></td></tr></tbody>
           </table>
         </div>
       </div>
@@ -2953,18 +2968,50 @@ async function cargarAlertas(){
     if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
     const{data,error}=await q;if(error)throw error;
     document.getElementById('badge-al-page').textContent=(data||[]).length;
+    _alData=data||[];
+    prepararFiltrosAlertas();
+    pintarAlertas();
+  }catch(e){tb.innerHTML=`<tr><td colspan="7" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
+}
 
-    // Separar por origen
-    const deCl=(data||[]).filter(a=>a.origen==='checklist'||a.tipo_alerta==='checklist');
-    const deMant=(data||[]).filter(a=>a.origen!=='checklist'&&a.tipo_alerta!=='checklist');
+// ── Filtros de alertas (placa, tipo de falla o mantenimiento, prioridad) ──
+let _alData=[];
+const esAlCl=a=>a.origen==='checklist'||a.tipo_alerta==='checklist';
+const tipoAl=a=>esAlCl(a)?'cl:'+(a.item_checklist||''):'mt:'+(a.tipos_mantenimiento?.nombre||'');
+const nombreTipoAl=a=>esAlCl(a)?(ITEM_LABEL_AL[a.item_checklist]||a.item_checklist||'Sin ítem'):(a.tipos_mantenimiento?.nombre||'Sin tipo');
+const prioAl=a=>esAlCl(a)?(a.prioridad||'baja'):({venc:'alta',prox:'media',prox_km:'media'}[urgA(a)]||'baja');
+function prepararFiltrosAlertas(){
+  const placas=[...new Set(_alData.map(a=>a.vehiculos?.placa).filter(Boolean))].sort();
+  document.getElementById('al-placas-dl').innerHTML=placas.map(p=>`<option value="${esc(p)}">`).join('');
+  const sel=document.getElementById('al-f-tipo'),prev=sel.value;
+  const cuenta={};_alData.forEach(a=>{const k=tipoAl(a);(cuenta[k]??={n:0,t:nombreTipoAl(a),cl:esAlCl(a)}).n++;});
+  const grp=cl=>Object.entries(cuenta).filter(([,v])=>v.cl===cl).sort((a,b)=>a[1].t.localeCompare(b[1].t))
+    .map(([k,v])=>`<option value="${esc(k)}">${esc(v.t)} (${v.n})</option>`).join('');
+  sel.innerHTML='<option value="">Todos</option>'+(grp(true)?`<optgroup label="📋 Fallas de checklist">${grp(true)}</optgroup>`:'')+(grp(false)?`<optgroup label="🔧 Mantenimiento">${grp(false)}</optgroup>`:'');
+  if([...sel.options].some(o=>o.value===prev))sel.value=prev;
+}
+function alertasFiltradas(){
+  const pl=normPlaca(document.getElementById('al-f-placa').value);
+  const tp=document.getElementById('al-f-tipo').value,pr=document.getElementById('al-f-prio').value;
+  return _alData.filter(a=>(!pl||normPlaca(a.vehiculos?.placa).includes(pl))&&(!tp||tipoAl(a)===tp)&&(!pr||prioAl(a)===pr));
+}
+function limpiarFiltrosAlertas(){['al-f-placa','al-f-tipo','al-f-prio'].forEach(id=>document.getElementById(id).value='');pintarAlertas();}
+function pintarAlertas(){
+  const tb=document.getElementById('alertas-body');
+  const data=alertasFiltradas();
+  const hayFiltro=['al-f-placa','al-f-tipo','al-f-prio'].some(id=>document.getElementById(id).value);
+  document.getElementById('al-f-info').textContent=hayFiltro?`Mostrando ${data.length} de ${_alData.length} alertas`:'';
+  {
+    const deCl=data.filter(esAlCl);
+    const deMant=data.filter(a=>!esAlCl(a));
 
-    if(!data?.length){tb.innerHTML='<tr><td colspan="7" class="empty">Sin alertas activas ✓</td></tr>';return;}
+    if(!data.length){tb.innerHTML=`<tr><td colspan="7" class="empty">${hayFiltro?'Ninguna alerta con estos filtros':'Sin alertas activas ✓'}</td></tr>`;return;}
 
     // Ordenar mantenimiento por urgencia
-    const ordMant=[...deMant].sort((a,b)=>{const o={venc:0,prox:1,prox_km:2,prog:3};return(o[urgA(a)]||3)-(o[urgA(b)]||3);});
+    const ordMant=[...deMant].sort((a,b)=>{const o={venc:0,prox:1,prox_km:2,prog:3};return(o[urgA(a)]??3)-(o[urgA(b)]??3);});
 
     // Ordenar checklist por prioridad
-    const ordCl=[...deCl].sort((a,b)=>{const o={alta:0,media:1,baja:2};return(o[a.prioridad]||2)-(o[b.prioridad]||2);});
+    const ordCl=[...deCl].sort((a,b)=>{const o={alta:0,media:1,baja:2};return(o[a.prioridad]??2)-(o[b.prioridad]??2)||String(a.vehiculos?.placa||'').localeCompare(String(b.vehiculos?.placa||''));});
 
     let html='';
 
@@ -3012,7 +3059,19 @@ async function cargarAlertas(){
     }
 
     tb.innerHTML=html;
-  }catch(e){tb.innerHTML=`<tr><td colspan="7" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
+  }
+}
+function exportarAlertasFiltradas(){
+  const data=alertasFiltradas();
+  if(!data.length){toast('No hay alertas para exportar',true);return;}
+  const filas=data.map(a=>({'Placa':a.vehiculos?.placa||'—','Regional':rNombre(a.regional_id),'Origen':esAlCl(a)?'Checklist':'Mantenimiento',
+    'Falla / mantenimiento':nombreTipoAl(a),'Detalle':a.descripcion||'','Vence':a.tipo_alerta==='por_fecha'?(a.fecha_limite||''):(a.km_limite?a.km_limite+' km':''),
+    'Reportada':a.fecha_reporte?new Date(a.fecha_reporte).toLocaleString('es-CO'):'','Prioridad':prioAl(a)}));
+  const wb=XLSX.utils.book_new();const ws=XLSX.utils.json_to_sheet(filas);
+  ws['!cols']=[{wch:10},{wch:16},{wch:14},{wch:26},{wch:40},{wch:14},{wch:20},{wch:10}];
+  XLSX.utils.book_append_sheet(wb,ws,'Alertas activas');
+  const pl=normPlaca(document.getElementById('al-f-placa').value),tp=document.getElementById('al-f-tipo');
+  XLSX.writeFile(wb,`Alertas_activas${pl?'_'+pl:''}${tp.value?'_'+slugRep(tp.options[tp.selectedIndex].text.replace(/\s*\(\d+\)$/,'')):''}_${hoy()}.xlsx`);
 }
 
 async function resolverAlerta(id){
