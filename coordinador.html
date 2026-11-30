@@ -1284,6 +1284,9 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
           <div class="field"><label>Hasta</label><input type="date" id="h-hasta"></div>
           <div class="field"><label>Tipo</label>
             <select id="h-tipo"><option value="">Todos</option><option value="preventivo">Preventivo</option><option value="correctivo">Correctivo</option><option value="siniestro">Siniestro</option></select></div>
+          <div class="field"><label>Placa</label>
+            <input id="h-placa" list="h-placas-dl" autocomplete="off" placeholder="Todas" style="text-transform:uppercase" onfocus="cargarPlacasHist()" onkeydown="if(event.key==='Enter')cargarHistorial()">
+            <datalist id="h-placas-dl"></datalist></div>
           <div class="field" style="justify-content:flex-end"><button class="btn btn-primary" onclick="cargarHistorial()" style="margin-top:auto">Buscar</button></div>
         </div>
       </div>
@@ -3083,6 +3086,15 @@ async function resolverAlerta(id){
 }
 
 // ── Historial ──
+let _hPlacasReg='x';
+async function cargarPlacasHist(){
+  if(_hPlacasReg===(REGIONAL_ID||''))return;
+  _hPlacasReg=REGIONAL_ID||'';
+  let qv=db.from('vehiculos').select('placa').order('placa');
+  if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
+  const{data}=await qv;
+  document.getElementById('h-placas-dl').innerHTML=[...new Set((data||[]).map(v=>v.placa))].map(p=>`<option value="${esc(p)}">`).join('');
+}
 async function cargarHistorial(){
   const tb=document.getElementById('hist-body');
   tb.innerHTML='<tr><td colspan="9" class="loading"><div class="spinner"></div></td></tr>';
@@ -3092,9 +3104,19 @@ async function cargarHistorial(){
     if(document.getElementById('h-desde').value)q=q.gte('fecha_entrada',document.getElementById('h-desde').value);
     if(document.getElementById('h-hasta').value)q=q.lte('fecha_entrada',document.getElementById('h-hasta').value);
     if(document.getElementById('h-tipo').value)q=q.eq('tipo',document.getElementById('h-tipo').value);
+    // Filtro por placa (completa o una parte, ej. "POZ7")
+    const hp=normPlaca(document.getElementById('h-placa').value);
+    if(hp){
+      let qv=db.from('vehiculos').select('id,placa');
+      if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
+      const{data:vs,error:ev}=await qv;if(ev)throw ev;
+      const ids=(vs||[]).filter(v=>normPlaca(v.placa).includes(hp)).map(v=>v.id);
+      if(!ids.length){document.getElementById('h-count').textContent='0 registros';tb.innerHTML=`<tr><td colspan="12" class="empty">No hay vehículos con la placa ${esc(hp)}${REGIONAL_ID?' en esta regional':''}</td></tr>`;return;}
+      q=q.in('vehiculo_id',ids);
+    }
     const{data,error}=await q;if(error)throw error;
-    document.getElementById('h-count').textContent=`${(data||[]).length} registros`;
-    if(!data?.length){tb.innerHTML='<tr><td colspan="9" class="empty">Sin resultados</td></tr>';return;}
+    document.getElementById('h-count').textContent=`${(data||[]).length} registros${hp?' · placa '+hp:''}`;
+    if(!data?.length){tb.innerHTML='<tr><td colspan="12" class="empty">Sin resultados</td></tr>';return;}
     tb.innerHTML=data.map(e=>{
       // Calcular horas si tiene entrada y salida con hora
       let horas='—';
