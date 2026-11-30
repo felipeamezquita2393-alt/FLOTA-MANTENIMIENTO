@@ -2545,24 +2545,31 @@ async function cargarDispRegionales(noRemolques,remMap,reempSet,terc){
 }
 
 // ── Checklists dash ──
+// Número del menú: vehículos que aún no envían el checklist hoy (se oculta cuando no falta ninguno)
+function pintarBadgeClNav(n){
+  const b=document.getElementById('badge-cl-nav');if(!b)return;
+  if(n>0){b.textContent=n;b.style.display='';b.title=`${n} vehículo(s) sin checklist hoy`;}
+  else{b.textContent='';b.style.display='none';}
+}
 async function cargarClDash(){
   const el=document.getElementById('cl-dash');
   try{
-    let qv=db.from('vehiculos').select('id,placa').eq('activo',true).neq('tipo','remolque').eq('figura','titular');
+    // Mismo criterio que "Sin checklist hoy" de la página Checklists: vehículos activos (sin remolques)
+    // de la regional que se está viendo, que aún no tienen checklist hoy
+    let qv=db.from('vehiculos').select('id,placa,figura').eq('activo',true).neq('tipo','remolque').order('placa');
     if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
     const{data:vhs}=await qv;
     let qc=db.from('checklists').select('vehiculo_id,tiene_fallas').eq('fecha',hoy());
     if(REGIONAL_ID)qc=qc.eq('regional_id',REGIONAL_ID);
     const{data:cls}=await qc;
-    const clMap=new Map((cls||[]).map(c=>[c.vehiculo_id,c]));
-    const recibidos=(cls||[]).length;
+    const clMap=new Map((cls||[]).filter(c=>c.vehiculo_id).map(c=>[c.vehiculo_id,c]));
     const total=(vhs||[]).length;
+    const recibidos=(vhs||[]).filter(v=>clMap.has(v.id)).length;
     document.getElementById('badge-cl').textContent=`${recibidos}/${total}`;
-    const faltantes=total-recibidos;
-    const bcnav=document.getElementById('badge-cl-nav');
-    if(faltantes>0){bcnav.textContent=faltantes;bcnav.style.display='';}
+    pintarBadgeClNav(total-recibidos);
     if(!total){el.innerHTML='<div class="empty">Sin vehículos</div>';return;}
-    el.innerHTML=(vhs||[]).slice(0,8).map(v=>{
+    const orden=[...(vhs||[])].sort((a,b)=>(clMap.has(a.id)?1:0)-(clMap.has(b.id)?1:0)); // pendientes primero
+    el.innerHTML=orden.slice(0,8).map(v=>{
       const c=clMap.get(v.id);
       return`<div class="row-item"><span class="plate">${esc(v.placa)}</span><span style="flex:1"></span>${c?(c.tiene_fallas?'<span class="badge b-red">Fallas</span>':'<span class="badge b-green">OK</span>'):'<span class="badge b-gray">Pendiente</span>'}</div>`;
     }).join('')+(total>8?`<div style="padding:8px;font-size:12px;color:var(--text2);text-align:center">+${total-8} más</div>`:'');
@@ -2602,6 +2609,7 @@ async function cargarChecklists(){
     const conCl=new Set((cls||[]).map(c=>c.vehiculo_id));
     const sinCl=(vhs||[]).filter(v=>!conCl.has(v.id));
     document.getElementById('badge-sin-cl').textContent=sinCl.length;
+    if(fecha===hoy())pintarBadgeClNav(sinCl.length);
     sinLista.innerHTML=sinCl.length?sinCl.map(v=>`<div class="row-item"><span class="plate">${esc(v.placa)}</span>${bFig(v.figura)}</div>`).join(''):'<div class="empty">Todos enviaron su checklist ✓</div>';
   }catch(e){tb.innerHTML=`<tr><td colspan="8" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
 }
@@ -2812,6 +2820,14 @@ async function cargarDispDetalle(){
 }
 
 // ── Criticidad ──
+// Orden de prioridad: ALTA → MEDIA ALTA → MEDIA BAJA → BAJA; dentro de cada nivel, el de mayor puntaje
+// (chasis + furgón + plataforma + refrigeración) primero, y si empatan, el reporte más reciente
+const ORD_CRIT={'ALTA':0,'MEDIA ALTA':1,'MEDIA BAJA':2,'BAJA':3};
+const nivelCrit=c=>ORD_CRIT[String(c||'').trim().toUpperCase().replace(/\s+/g,' ')]??4;
+const sumaCrit=r=>['puntaje_chasis','puntaje_furgon','puntaje_plataforma','puntaje_refrigeracion'].reduce((a,k)=>a+(Number(r[k])||0),0);
+function ordenarCriticidad(arr){
+  return arr.sort((a,b)=>nivelCrit(a.criticidad)-nivelCrit(b.criticidad)||sumaCrit(b)-sumaCrit(a)||String(b.fecha||'').localeCompare(String(a.fecha||''))||String(a.vehiculos?.placa||a.placa||'').localeCompare(String(b.vehiculos?.placa||b.placa||'')));
+}
 async function cargarCriticidad(){
   // Si estamos en pestaña resumen, cargar resumen
   if(document.getElementById('crit-tab-resumen')?.style.display!=='none'){
@@ -2837,10 +2853,9 @@ async function cargarCriticidad(){
     document.getElementById('crit-mb').textContent=mb;
     document.getElementById('crit-baja').textContent=baja;
     const bc=document.getElementById('badge-crit');
-    if(alta>0){bc.textContent=alta;bc.style.display='';}
+    if(alta>0){bc.textContent=alta;bc.style.display='';}else{bc.textContent='';bc.style.display='none';}
     if(!ultimos.length){tb.innerHTML='<tr><td colspan="9" class="empty">Sin registros — los conductores deben enviar checklists para generar criticidad</td></tr>';return;}
-    const ord={'ALTA':0,'MEDIA ALTA':1,'MEDIA BAJA':2,'BAJA':3};
-    ultimos.sort((a,b)=>(ord[a.criticidad]||3)-(ord[b.criticidad]||3));
+    ordenarCriticidad(ultimos);
     tb.innerHTML=ultimos.map(r=>`<tr>
       <td style="font-weight:600">${esc(r.vehiculos?.placa||'—')}</td>
       <td style="font-size:12px">${esc(rNombre(r.regional_id))}</td>
@@ -3689,7 +3704,7 @@ async function cargarResumenCriticidad(){
     document.getElementById('crit-mb').textContent   = mb.length;
     document.getElementById('crit-baja').textContent = baja.length;
     const bc = document.getElementById('badge-crit');
-    if(alta.length){bc.textContent=alta.length;bc.style.display='';}
+    if(alta.length){bc.textContent=alta.length;bc.style.display='';}else{bc.textContent='';bc.style.display='none';}
 
     // Gráfica de torta
     dibujarTorta(alta.length, ma.length, mb.length, baja.length, total);
@@ -3708,6 +3723,7 @@ async function cargarResumenCriticidad(){
 
 function poblarListaCrit(tbId, rows){
   const tb = document.getElementById(tbId);
+  ordenarCriticidad(rows);
   if(!rows.length){ tb.innerHTML='<tr><td colspan="7" class="empty">Sin vehículos en esta categoría</td></tr>'; return; }
   tb.innerHTML = rows.map(r=>`<tr>
     <td style="font-weight:600">${esc(r.vehiculos?.placa||r.placa||'—')}</td>
@@ -5497,7 +5513,7 @@ async function generarReporteCriticidad(){
   try{
     const regF=document.getElementById('rep-regional').value||REGIONAL_ID;
     let q=db.from('criticidad_vehiculo')
-      .select('fecha,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,criticidad,fuente,observaciones,regional_id,vehiculos(placa,tipo,figura)')
+      .select('vehiculo_id,fecha,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,criticidad,fuente,observaciones,regional_id,vehiculos(placa,tipo,figura)')
       .order('fecha',{ascending:false});
     if(regF)q=q.eq('regional_id',regF);
     q=repFiltroVh(q);
@@ -5507,6 +5523,7 @@ async function generarReporteCriticidad(){
     const seen=new Set();
     const ultimos=(data||[]).filter(r=>{if(seen.has(r.vehiculo_id))return false;seen.add(r.vehiculo_id);return true;});
 
+    ordenarCriticidad(ultimos);
     const filas=ultimos.map(r=>({
       'Regional':rNombre(r.regional_id),
       'Placa':r.vehiculos?.placa||'—',
