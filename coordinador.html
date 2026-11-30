@@ -103,6 +103,12 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .check-detail-item{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:0.5px solid var(--border);font-size:13px}
 .check-detail-item:last-child{border-bottom:none}
 @media(max-width:700px){.sidenav{display:none}.main{padding:16px}.form2{grid-template-columns:1fr}.metrics{grid-template-columns:1fr 1fr}}
+.rep-sec{margin-bottom:8px}
+.rep-sec-hdr{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:18px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.rep-sec-hdr span{font-size:15px;font-weight:700}
+.rep-sec-hdr small{font-size:12px;color:var(--text3)}
+.rep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;margin-bottom:16px}
+@media(max-width:640px){.rep-grid{grid-template-columns:1fr}}
 </style>
 <base target="_blank">
 </head>
@@ -1600,8 +1606,10 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
         </div>
       </div>
 
+      <div class="rep-sec" id="rep-sec-flota">
+      <div class="rep-sec-hdr"><span>Flota y operación</span><small>Checklists, mantenimiento, documentos, disponibilidad, lavados y alertas</small></div>
       <!-- Tarjetas de reportes -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+      <div class="rep-grid">
 
         <!-- Checklists -->
         <div class="card">
@@ -1692,6 +1700,90 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
           </div>
         </div>
 
+      </div>
+
+      </div>
+
+      <div class="rep-sec" id="rep-sec-calidad">
+      <div class="rep-sec-hdr"><span>Calidad y BPM</span><small>Auditoría, documentos, verificaciones BPM e historial de hallazgos</small></div>
+      <div class="rep-grid">
+        <div class="card" data-rep="calidad">
+          <div class="card-title" style="margin-bottom:8px">✅ Cumplimiento de auditoría</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Estado de cada requisito de Calidad por regional, el detalle por vehículo, conductor y documento, y la lista de pendientes por resolver. Es la foto a la fecha de hoy.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repAuditoria)" id="btn-rep-aud">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="calidad">
+          <div class="card-title" style="margin-bottom:8px">🪪 Documentos de conductores</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Matriz conductor × documento (examen médico, concepto médico, curso de manipulación, seguridad vial, single pallet) con vencimiento y estado, y los que hay que renovar.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repDocsConductores)" id="btn-rep-dcond">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="calidad">
+          <div class="card-title" style="margin-bottom:8px">🚛 Documentos de vehículos (Calidad)</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Matriz vehículo × documento de Calidad: concepto sanitario, fumigación, mantenimiento de la unidad de frío e inspección BPM, con los que hay que renovar.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repDocsVehiculosAud)" id="btn-rep-dvh">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="calidad">
+          <div class="card-title" style="margin-bottom:8px">🧑‍🔧 Verificaciones BPM de conductores</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Verificaciones del periodo con su puntaje, las respuestas punto por punto, el cumplimiento por punto y qué conductores quedaron sin verificar.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,()=>repBPM('conductor'))" id="btn-rep-bpmc">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="inspvh">
+          <div class="card-title" style="margin-bottom:8px">🚚 Inspecciones BPM de vehículos</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Inspecciones del periodo con su puntaje, las respuestas punto por punto, el cumplimiento por punto y qué vehículos quedaron sin inspeccionar.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,()=>repBPM('vehiculo'))" id="btn-rep-bpmv">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="inspvh">
+          <div class="card-title" style="margin-bottom:8px">📌 Hallazgos BPM y medidas tomadas</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Cada "no cumple" del periodo con la medida, el responsable y su cierre; los hallazgos abiertos a hoy, los puntos que más fallan y las reincidencias.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repHallazgos)" id="btn-rep-hall">⬇ Descargar Excel</button>
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <div class="rep-sec" id="rep-sec-personal">
+      <div class="rep-sec-hdr"><span>Personal</span><small>Rotación, requisiciones y ausentismo</small></div>
+      <div class="rep-grid">
+        <div class="card" data-rep="personal">
+          <div class="card-title" style="margin-bottom:8px">🔄 Cuadro de rotación de conductores</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">El cuadro mensual de Gestión Humana (teóricos, inicial, final, PE, salidas, rotación y cobertura) del año de la fecha "Hasta", por regional y nacional.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repCuadroRot)" id="btn-rep-rot">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="personal">
+          <div class="card-title" style="margin-bottom:8px">📝 Requisiciones y contratación</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Requisiciones del periodo, salidas que cuentan para la rotación, ingresos, días de contratación, motivos de salida y vacantes abiertas hoy.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repRequisiciones)" id="btn-rep-req">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="personal">
+          <div class="card-title" style="margin-bottom:8px">🏥 Ausentismo</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Ausencias del periodo con los días que caen en él, el % de ausentismo por regional y el resumen por tipo y por persona.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repAusentismo)" id="btn-rep-aus">⬇ Descargar Excel</button>
+          </div>
+        </div>
+        <div class="card" data-rep="gerente">
+          <div class="card-title" style="margin-bottom:8px">👥 Conductores por regional</div>
+          <p style="font-size:12px;color:var(--text2);margin-bottom:14px">Requeridos vs. activos, operativos hoy y por qué no están operativos (vacaciones, incapacidad, restricción), vacantes y el listado de conductores con su estado de hoy.</p>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm rep-btn" onclick="repEjecutar(this,repConductoresRegional)" id="btn-rep-condreg">⬇ Descargar Excel</button>
+          </div>
+        </div>
+      </div>
       </div>
 
       <!-- Preview checklists -->
@@ -2215,7 +2307,7 @@ function adminRH(){return USER_ROL==='gerente'||USER_ROL==='gestion_humana';}
 // Páginas que puede abrir cada rol (además la base de datos limita lo que puede ver y cambiar)
 const PAGINAS_ROL={
   gerencia:['dashboard','gerencial','checklists','criticidad'],
-  gestion_humana:['conductores','auditorias','bpm','rotacion','ausentismo'],
+  gestion_humana:['conductores','auditorias','bpm','rotacion','ausentismo','reportes'],
   auxiliar_operaciones:['dashboard','disponibilidad','checklists','flota','documentos','conductores','insp-vh'],
 };
 function puedePagina(pg){const l=PAGINAS_ROL[USER_ROL];return!l||l.includes(pg);}
@@ -4654,7 +4746,9 @@ function initReportes(){
   while(sel.options.length>1)sel.remove(1);
   regionales.forEach(r=>sel.add(new Option(r.nombre,r.id)));
   if(REGIONAL_ID)sel.value=REGIONAL_ID;
+  if(!verTodas()&&REGIONAL_ID){while(sel.options.length)sel.remove(0);sel.add(new Option(rNombre(REGIONAL_ID),REGIONAL_ID));sel.disabled=true;}
   document.getElementById('rep-preview-card').style.display='none';
+  aplicarPermisosReportes();
 }
 
 async function fetchChecklists(){
@@ -4776,6 +4870,328 @@ async function generarReporteChecklist(){
   finally{btn.disabled=false;btn.textContent='⬇ Descargar Excel — Checklists';}
 }
 
+
+// ── REPORTES · Calidad, BPM, Personal y Conductores ─────────────
+// Visibilidad de cada tarjeta según el usuario (la base de datos igual limita lo que trae cada consulta)
+function aplicarPermisosReportes(){
+  const ok={calidad:puedeModulo('calidad'),inspvh:puedeInspeccionVh(),personal:puedeModulo('personal'),gerente:USER_ROL==='gerente'};
+  document.querySelectorAll('#page-reportes [data-rep]').forEach(c=>c.style.display=ok[c.dataset.rep]?'':'none');
+  const flota=document.getElementById('rep-sec-flota');if(flota)flota.style.display=USER_ROL==='gestion_humana'?'none':'';
+  ['rep-sec-calidad','rep-sec-personal'].forEach(id=>{const sec=document.getElementById(id);if(!sec)return;
+    sec.style.display=[...sec.querySelectorAll('[data-rep]')].some(c=>c.style.display!=='none')?'':'none';});
+  const est=document.getElementById('rep-estado');if(est)est.closest('.field').style.display=USER_ROL==='gestion_humana'?'none':'';
+}
+function repFiltros(){
+  const desde=document.getElementById('rep-desde').value,hasta=document.getElementById('rep-hasta').value;
+  if(!desde||!hasta){toast('Selecciona el rango de fechas (Desde y Hasta)',true);return null;}
+  if(desde>hasta){toast('La fecha "Desde" es posterior a "Hasta"',true);return null;}
+  const reg=document.getElementById('rep-regional').value||(verTodas()?'':REGIONAL_ID)||'';
+  const regs=reg?regionales.filter(r=>r.id===reg):regionales.slice();
+  return{desde,hasta,reg,regs,etq:reg?rNombre(reg):'Todas',sufijo:`${reg?slugRep(rNombre(reg))+'_':''}${desde}_${hasta}`};
+}
+const slugRep=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,'_').replace(/^_|_$/g,'');
+async function repEjecutar(btn,fn){
+  if(btn.disabled)return;
+  const t=btn.textContent;btn.disabled=true;btn.textContent='Generando...';
+  try{await fn();}
+  catch(e){const m=e?.message||String(e);
+    toast(/does not exist|schema cache|Could not find/i.test(m)?'Falta ejecutar en Supabase el SQL de este módulo: '+m:'Error: '+m,true);}
+  finally{btn.disabled=false;btn.textContent=t;}
+}
+function colsRep(filas){
+  if(!filas.length)return[{wch:40}];
+  return Object.keys(filas[0]).map(k=>({wch:Math.min(60,Math.max(8,k.length+2,...filas.slice(0,300).map(r=>String(r[k]??'').length+2)))}));
+}
+// hojas: [[nombre, filas(json) | {aoa}, (opcional) formatos {col:'0.0%'}]]
+function libroRep(hojas,archivo,portada){
+  const wb=XLSX.utils.book_new();
+  if(portada){const ws=XLSX.utils.aoa_to_sheet(portada);ws['!cols']=[{wch:30},{wch:60}];XLSX.utils.book_append_sheet(wb,ws,'Informe');}
+  hojas.forEach(([nombre,filas])=>{
+    let ws;
+    if(filas&&filas.aoa)ws=XLSX.utils.aoa_to_sheet(filas.aoa);
+    else if(filas&&filas['!ref'])ws=filas;
+    else{ws=filas.length?XLSX.utils.json_to_sheet(filas):XLSX.utils.aoa_to_sheet([['Sin registros para los filtros elegidos']]);ws['!cols']=colsRep(filas);}
+    XLSX.utils.book_append_sheet(wb,ws,nombre.slice(0,31));
+  });
+  XLSX.writeFile(wb,archivo);
+  toast('Reporte descargado ✓');
+}
+function portadaRep(titulo,f,extra=[]){
+  return[[titulo],[],['Regional',f.etq],...(f.desde?[['Periodo',`${fmtF(f.desde)} a ${fmtF(f.hasta)}`]]:[]),['Generado',new Date().toLocaleString('es-CO')],['Por',USER_EMAIL||''],...extra];
+}
+const pctRep=(a,b)=>b?Math.round(a/b*1000)/10:null;
+const ESTADO_TXT=e=>AUD_EST[e]?.t||e||'';
+const SEV_AUD={faltante:0,vencido:1,atrasado:1,soporte:2,parcial:3,proximo:4,info:5,programada:6,vigente:7};
+
+// Datos de auditoría de varias regionales (Promise.all por regional)
+async function auditoriaRegs(regs){
+  if(!regs.length)throw new Error('No hay regionales para el filtro elegido');
+  const out=[];
+  for(const r of regs){out.push({reg:r,d:await datosAuditoria(r.id)});}
+  return out;
+}
+
+// 1) Cumplimiento de auditoría
+async function repAuditoria(){
+  const f=repFiltros();if(!f)return;
+  const datos=await auditoriaRegs(f.regs);
+  const resumen=[],requisitos=[],detalle=[],pend=[];
+  datos.forEach(({reg,d})=>{
+    const res=d.res;
+    const elems=[];res.forEach(r=>{if(r.items.length)r.items.forEach(i=>elems.push(i.estado));else elems.push(r.estado);});
+    const c=e=>elems.filter(x=>e.includes(x)).length;
+    resumen.push({'Regional':reg.nombre,'Requisitos':res.length,'Requisitos al día':res.filter(r=>alDiaEst(r.estado)).length,
+      '% requisitos al día':pctRep(res.filter(r=>alDiaEst(r.estado)).length,res.length),'Elementos evaluados':elems.length,
+      'Al día':c(['vigente','proximo']),'De ellos por vencer':c(['proximo']),'Vencidos / atrasados':c(['vencido','atrasado']),
+      'Faltantes':c(['faltante']),'Sin soporte o parciales':c(['soporte','parcial']),'% elementos al día':pctRep(c(['vigente','proximo']),elems.length)});
+    res.forEach(r=>{
+      const cat=AUD_CATS.find(x=>x.k===r.req.cat)?.nombre||r.req.cat;
+      requisitos.push({'Regional':reg.nombre,'Categoría':cat,'Requisito':r.req.nombre,'Estado':ESTADO_TXT(r.estado),'Al día':alDiaEst(r.estado)?'Sí':'No','Detalle':r.detalle});
+      const items=r.items.length?r.items:[{etiqueta:'(requisito)',estado:r.estado,detalle:r.detalle}];
+      items.forEach(i=>{
+        const fila={'Regional':reg.nombre,'Categoría':cat,'Requisito':r.req.nombre,'Elemento':i.etiqueta,'Estado':ESTADO_TXT(i.estado),
+          'Vence':i.venc||'','Días para vencer':i.dias??'','Detalle':i.detalle||'','N.° documento':i.doc?.numero_documento||i.dv?.numero_documento||''};
+        detalle.push(fila);
+        if(!alDiaEst(i.estado)&&!['info','programada'].includes(i.estado))pend.push({...fila,_s:SEV_AUD[i.estado]??9});
+        else if(i.estado==='proximo')pend.push({...fila,_s:SEV_AUD.proximo});
+      });
+    });
+  });
+  pend.sort((a,b)=>a._s-b._s||String(a['Vence']).localeCompare(String(b['Vence'])));pend.forEach(p=>delete p._s);
+  libroRep([['Resumen por regional',resumen],['Requisitos',requisitos],['Pendientes por resolver',pend],['Detalle',detalle]],
+    `Informe_auditoria_${f.reg?slugRep(f.etq)+'_':''}${hoy()}.xlsx`,portadaRep('Informe de cumplimiento de auditoría (Calidad)',{etq:f.etq},[['Corte',fmtF(hoy())],[],['Nota','"Por vencer" cuenta como al día; solo es un aviso para renovar a tiempo.']]));
+}
+
+// 2) Documentos de conductores (matriz)
+async function repDocsConductores(){
+  const f=repFiltros();if(!f)return;
+  const datos=await auditoriaRegs(f.regs);
+  const reqs=AUD_REQ.filter(r=>r.roster);
+  const matriz=[],renovar=[];
+  datos.forEach(({reg,d})=>{
+    const porReq={};(d.resAll||d.res).forEach(r=>porReq[r.req.k]=r);
+    (d.conds||[]).filter(c=>c.activo!==false).forEach(c=>{
+      const fila={'Regional':reg.nombre,'Conductor':c.nombre,'Cédula':c.cedula||'','Cargo':c.cargo||''};
+      let alDia=0;
+      reqs.forEach(req=>{
+        const it=porReq[req.k]?.items.find(i=>i.conductor?.id===c.id)||{estado:'faltante',detalle:'Sin documento'};
+        const n=req.corto||req.nombre;
+        fila[`${n} · vence`]=it.venc||'';fila[`${n} · estado`]=ESTADO_TXT(it.estado);
+        if(alDiaEst(it.estado))alDia++;
+        if(it.estado!=='vigente')renovar.push({'Regional':reg.nombre,'Conductor':c.nombre,'Cédula':c.cedula||'','Documento':n,'Estado':ESTADO_TXT(it.estado),'Vence':it.venc||'','Días para vencer':it.dias??'','_s':SEV_AUD[it.estado]??9,'_d':it.dias??-99999});
+      });
+      fila['Documentos al día']=`${alDia} de ${reqs.length}`;
+      matriz.push(fila);
+    });
+  });
+  renovar.sort((a,b)=>a._s-b._s||a._d-b._d);renovar.forEach(r=>{delete r._s;delete r._d;});
+  const porDoc=reqs.map(req=>{const n=req.corto||req.nombre;const est=matriz.map(m=>m[`${n} · estado`]);
+    return{'Documento':n,'Conductores':est.length,'Al día':est.filter(e=>e===AUD_EST.vigente.t||e===AUD_EST.proximo.t).length,
+      'Por vencer':est.filter(e=>e===AUD_EST.proximo.t).length,'Vencidos':est.filter(e=>e===AUD_EST.vencido.t).length,
+      'Sin documento':est.filter(e=>e===AUD_EST.faltante.t).length,'Sin soporte':est.filter(e=>e===AUD_EST.soporte.t).length,
+      '% al día':pctRep(est.filter(e=>e===AUD_EST.vigente.t||e===AUD_EST.proximo.t).length,est.length)};});
+  libroRep([['Resumen por documento',porDoc],['Matriz conductores',matriz],['Por renovar',renovar]],`Documentos_conductores_${f.reg?slugRep(f.etq)+'_':''}${hoy()}.xlsx`,
+    portadaRep('Documentos de conductores',{etq:f.etq},[['Corte',fmtF(hoy())],['Conductores activos',matriz.length]]));
+}
+
+// 3) Documentos de vehículos (los de Calidad)
+async function repDocsVehiculosAud(){
+  const f=repFiltros();if(!f)return;
+  const datos=await auditoriaRegs(f.regs);
+  const reqs=AUD_REQ.filter(r=>r.alcance==='vehiculo');
+  const matriz=[],renovar=[];
+  datos.forEach(({reg,d})=>{
+    const porReq={};(d.resAll||d.res).forEach(r=>porReq[r.req.k]=r);
+    (d.vhs||[]).forEach(v=>{
+      const fila={'Regional':reg.nombre,'Placa':v.placa,'Tipo':v.tipo||''};let ok=0,n=0;
+      reqs.forEach(req=>{
+        if(req.soloRefrigerado&&v.ambiente!=='refrigerado'){fila[`${req.nombre} · vence`]='';fila[`${req.nombre} · estado`]='No aplica';return;}
+        n++;
+        const it=porReq[req.k]?.items.find(i=>i.vehiculo?.id===v.id)||{estado:'faltante'};
+        fila[`${req.nombre} · vence`]=it.venc||'';fila[`${req.nombre} · estado`]=ESTADO_TXT(it.estado);
+        if(alDiaEst(it.estado))ok++;
+        if(it.estado!=='vigente')renovar.push({'Regional':reg.nombre,'Placa':v.placa,'Documento':req.nombre,'Estado':ESTADO_TXT(it.estado),'Vence':it.venc||'','Días para vencer':it.dias??'','_s':SEV_AUD[it.estado]??9,'_d':it.dias??-99999});
+      });
+      fila['Documentos al día']=`${ok} de ${n}`;matriz.push(fila);
+    });
+  });
+  renovar.sort((a,b)=>a._s-b._s||a._d-b._d);renovar.forEach(r=>{delete r._s;delete r._d;});
+  libroRep([['Matriz vehículos',matriz],['Por renovar',renovar]],`Documentos_vehiculos_calidad_${f.reg?slugRep(f.etq)+'_':''}${hoy()}.xlsx`,
+    portadaRep('Documentos de vehículos (Calidad)',{etq:f.etq},[['Corte',fmtF(hoy())],['Vehículos',matriz.length],['Nota','SOAT y tecnomecánica están en el reporte "Documentos por vencer".']]));
+}
+
+// 4) Verificaciones BPM (conductores) e inspecciones BPM (vehículos)
+const RESP_TXT={C:'Cumple',NC:'No cumple',NA:'No aplica'};
+async function repBPM(tipo){
+  const f=repFiltros();if(!f)return;
+  const esVh=tipo==='vehiculo';
+  let qv=db.from('bpm_verificaciones').select('*').gte('fecha',f.desde).lte('fecha',f.hasta).order('fecha',{ascending:false});
+  qv=esVh?qv.eq('tipo','vehiculo'):qv.or('tipo.eq.conductor,tipo.is.null');
+  let qb=esVh?db.from('vehiculos').select('id,placa,tipo,regional_id').eq('activo',true).neq('tipo','remolque').order('placa')
+             :db.from('conductores').select('id,nombre,cedula,cargo,regional_id').eq('activo',true).order('nombre');
+  if(f.reg){qv=qv.eq('regional_id',f.reg);qb=qb.eq('regional_id',f.reg);}
+  const[rv,rb]=await Promise.all([qv,qb]);
+  if(rv.error)throw rv.error;
+  const V=rv.data||[],base=rb.error?[]:(rb.data||[]);
+  const quien=x=>esVh?(x.placa||''):(x.persona_nombre||'');
+  const lista=V.map(x=>({'Fecha':x.fecha,'Regional':rNombre(x.regional_id),...(esVh?{'Placa':x.placa||'','Conductor presente':x.persona_nombre||''}:{'Conductor':x.persona_nombre||'','Cédula':x.persona_cedula||'','Vehículo':x.placa||''}),
+    'Cumplimiento %':x.puntaje!=null?Number(x.puntaje):'','Resultado':x.resultado||'','Cumple':x.cumple??'','No cumple':x.no_cumple??'','No aplica':x.no_aplica??'',
+    [esVh?'Inspeccionó':'Verificó']:x.evaluador||'','Observaciones':x.observaciones||'','Acciones':x.acciones||''}));
+  const resp=[],porPunto={};
+  V.forEach(x=>(Array.isArray(x.respuestas)?x.respuestas:[]).forEach(a=>{
+    resp.push({'Fecha':x.fecha,'Regional':rNombre(x.regional_id),[esVh?'Placa':'Conductor']:quien(x),'Punto':BPM_TXT(a.k),'Respuesta':RESP_TXT[a.r]||a.r||'','Observación':a.obs||'','Medida':a.medida||''});
+    const p=porPunto[a.k]??={'Punto':BPM_TXT(a.k),'Evaluado':0,'Cumple':0,'No cumple':0,'No aplica':0};
+    if(a.r==='NA')p['No aplica']++;else{p['Evaluado']++;if(a.r==='C')p['Cumple']++;else if(a.r==='NC')p['No cumple']++;}
+  }));
+  const puntos=Object.values(porPunto).map(p=>({...p,'% cumplimiento':pctRep(p['Cumple'],p['Evaluado'])})).sort((a,b)=>b['No cumple']-a['No cumple']);
+  // Cobertura: cada conductor / vehículo activo y su última verificación del periodo
+  const clave=x=>esVh?x.vehiculo_id:(x.conductor_id||normTxt(x.persona_nombre));
+  const porId={};V.forEach(x=>{(porId[clave(x)]??=[]).push(x);});
+  const cob=base.map(b=>{const vs=porId[b.id]||(!esVh?porId[normTxt(b.nombre)]:null)||[];const u=vs[0];
+    return{'Regional':rNombre(b.regional_id),...(esVh?{'Placa':b.placa,'Tipo':b.tipo||''}:{'Conductor':b.nombre,'Cédula':b.cedula||'','Cargo':b.cargo||''}),
+      [esVh?'Inspecciones en el periodo':'Verificaciones en el periodo']:vs.length,'Última fecha':u?.fecha||'','Último %':u?.puntaje!=null?Number(u.puntaje):'','Último resultado':u?.resultado||'',
+      'Estado':vs.length?(esVh?'Inspeccionado':'Verificado'):(esVh?'Sin inspección en el periodo':'Sin verificación en el periodo')};})
+    .sort((a,b)=>(a['Última fecha']?1:0)-(b['Última fecha']?1:0)||String(a['Regional']).localeCompare(String(b['Regional'])));
+  // Resumen por regional
+  const regsR=f.reg?f.regs:regionales.filter(r=>V.some(x=>x.regional_id===r.id)||base.some(b=>b.regional_id===r.id));
+  const resumen=regsR.map(r=>{const vs=V.filter(x=>x.regional_id===r.id),bs=base.filter(b=>b.regional_id===r.id);
+    const cubiertos=bs.filter(b=>(porId[b.id]||(!esVh?porId[normTxt(b.nombre)]:null)||[]).length).length;
+    const pts=vs.filter(x=>x.puntaje!=null);
+    return{'Regional':r.nombre,[esVh?'Inspecciones':'Verificaciones']:vs.length,[esVh?'Vehículos activos':'Conductores activos']:bs.length,
+      [esVh?'Vehículos inspeccionados':'Conductores verificados']:cubiertos,'% cobertura':pctRep(cubiertos,bs.length),
+      'Cumplimiento promedio %':pts.length?Math.round(pts.reduce((a,x)=>a+Number(x.puntaje),0)/pts.length*10)/10:'',
+      'Conformes':vs.filter(x=>x.resultado==='Conforme').length,'No conformes':vs.filter(x=>x.resultado==='No conforme').length,
+      'Puntos que no cumplieron':vs.reduce((a,x)=>a+(x.no_cumple||0),0)};});
+  const t=esVh?'Inspecciones BPM de vehículos':'Verificaciones BPM de conductores';
+  libroRep([['Resumen por regional',resumen],[esVh?'Inspecciones':'Verificaciones',lista],['Cumplimiento por punto',puntos],['Respuestas',resp],['Cobertura',cob]],
+    `${esVh?'Inspecciones_BPM_vehiculos':'Verificaciones_BPM_conductores'}_${f.sufijo}.xlsx`,portadaRep(t,f,[[esVh?'Inspecciones':'Verificaciones',V.length]]));
+}
+
+// 5) Hallazgos BPM y medidas tomadas
+async function repHallazgos(){
+  const f=repFiltros();if(!f)return;
+  let qp=db.from('bpm_hallazgos').select('*').gte('fecha',f.desde).lte('fecha',f.hasta).order('fecha',{ascending:false});
+  let qa=db.from('bpm_hallazgos').select('*').eq('estado','abierto').order('fecha',{ascending:true});
+  let qt=db.from('bpm_hallazgos').select('tipo,conductor_id,vehiculo_id,persona_nombre,placa,item_k,item_texto,fecha');
+  if(f.reg){qp=qp.eq('regional_id',f.reg);qa=qa.eq('regional_id',f.reg);qt=qt.eq('regional_id',f.reg);}
+  const[rp,ra,rt]=await Promise.all([qp,qa,qt]);
+  if(rp.error)throw rp.error;
+  const H=rp.data||[],A=ra.data||[],T=rt.data||[];
+  const quien=x=>x.tipo==='vehiculo'?(x.placa||''):(x.persona_nombre||'');
+  const claveP=x=>x.tipo==='vehiculo'?'v|'+(x.vehiculo_id||x.placa):'c|'+(x.conductor_id||normTxt(x.persona_nombre));
+  const vez=x=>T.filter(y=>y.item_k===x.item_k&&claveP(y)===claveP(x)&&y.fecha<=x.fecha).length;
+  const fila=x=>({'Tipo':x.tipo==='vehiculo'?'Vehículo':'Conductor','Fecha':x.fecha,'Regional':rNombre(x.regional_id),'Conductor':x.persona_nombre||'','Cédula':x.persona_cedula||'','Vehículo':x.placa||'',
+    'Punto que no cumplió':x.item_texto||BPM_TXT(x.item_k),'Hallazgo':x.hallazgo||'','Medida tomada':x.medida||'','Responsable':x.responsable||'','Fecha compromiso':x.fecha_compromiso||'',
+    'Compromiso vencido':x.estado==='abierto'&&x.fecha_compromiso&&x.fecha_compromiso<hoy()?'Sí':'','Estado':x.estado==='cerrado'?'Cerrado':'Abierto','Fecha cierre':x.fecha_cierre||'',
+    'Días para cerrar':x.fecha_cierre?Math.max(0,diasEntre(x.fecha,x.fecha_cierre)):'','Días abierto':x.estado==='abierto'?Math.max(0,diasEntre(x.fecha,hoy())):'',
+    'Cómo se verificó':x.cierre_obs||'','Cerró':x.cerrado_por||'','Vez que se repite':vez(x)});
+  const cerr=H.filter(x=>x.estado==='cerrado'),dc=cerr.filter(x=>x.fecha_cierre).map(x=>Math.max(0,diasEntre(x.fecha,x.fecha_cierre)));
+  const kpi=[['Indicador','Valor'],['Hallazgos del periodo',H.length],['De conductores',H.filter(x=>x.tipo!=='vehiculo').length],['De vehículos',H.filter(x=>x.tipo==='vehiculo').length],
+    ['Cerrados',cerr.length],['Abiertos',H.length-cerr.length],['% de cierre',H.length?pctRep(cerr.length,H.length)+'%':'—'],
+    ['Sin medida registrada',H.filter(x=>!x.medida).length],['Días promedio para cerrar',dc.length?Math.round(dc.reduce((a,b)=>a+b,0)/dc.length*10)/10:'—'],
+    ['Abiertos a hoy (todas las fechas)',A.length],['Con compromiso vencido a hoy',A.filter(x=>x.fecha_compromiso&&x.fecha_compromiso<hoy()).length]];
+  const pp={};H.forEach(x=>{const k=(x.tipo||'conductor')+'|'+x.item_k;const p=pp[k]??={'Tipo':x.tipo==='vehiculo'?'Vehículo':'Conductor','Punto':x.item_texto||BPM_TXT(x.item_k),'Hallazgos':0,'Abiertos':0,'Cerrados':0};p['Hallazgos']++;p[x.estado==='cerrado'?'Cerrados':'Abiertos']++;});
+  const rc={};T.forEach(y=>{const k=claveP(y)+'#'+y.item_k;(rc[k]??={y,n:0,ult:''}).n++;if(y.fecha>rc[k].ult)rc[k].ult=y.fecha;});
+  const reinc=Object.values(rc).filter(r=>r.n>1&&H.some(x=>claveP(x)===claveP(r.y)&&x.item_k===r.y.item_k))
+    .map(r=>({'Tipo':r.y.tipo==='vehiculo'?'Vehículo':'Conductor',[`Conductor / vehículo`]:quien(r.y),'Punto':r.y.item_texto||BPM_TXT(r.y.item_k),'Veces (histórico)':r.n,'Última vez':r.ult})).sort((a,b)=>b['Veces (histórico)']-a['Veces (histórico)']);
+  libroRep([['Resumen',{aoa:kpi}],['Hallazgos del periodo',H.map(fila)],['Abiertos a hoy',A.map(fila)],['Por punto',Object.values(pp).sort((a,b)=>b['Hallazgos']-a['Hallazgos'])],['Reincidencias',reinc]],
+    `Hallazgos_BPM_${f.sufijo}.xlsx`,portadaRep('Hallazgos BPM y medidas tomadas',f));
+}
+
+// 6) Personal: datos de rotación (se cargan una sola vez)
+async function asegurarRotacion(){
+  if(_rot&&_plantillas)return;
+  const[rq]=await Promise.all([db.from('rrhh_requisiciones').select('*').order('fecha_requisicion',{ascending:false}),cargarPlantillas(),recargarRotM()]);
+  if(rq.error)throw rq.error;
+  _rot=rq.data||[];indexarReqMes();await cargarRotAuto();
+}
+async function repCuadroRot(){
+  const f=repFiltros();if(!f)return;
+  await asegurarRotacion();
+  if(_rotM===null)throw new Error(_rotMErr||'No se pudo cargar el cuadro (rotacion_conductores.sql)');
+  const anio=+f.hasta.slice(0,4);
+  const regs=regsConDatosRot(f.reg);
+  if(!regs.length){toast(`Sin datos del cuadro de rotación para ${anio}`,true);return;}
+  libroRep([['Rotación conductores',hojaCuadroRot(anio,regs)]],`Cuadro_rotacion_conductores_${f.reg?slugRep(f.etq)+'_':''}${anio}.xlsx`,
+    portadaRep(`Cuadro de rotación de conductores ${anio}`,{etq:f.etq},[['Fórmulas','PE = (Inicial + Final) / 2 · Rotación = Salidas / PE · Cobertura = PE / Teóricos'],['Teóricos','Titulares × 2,54 (redondeado hacia arriba)']]));
+}
+async function repRequisiciones(){
+  const f=repFiltros();if(!f)return;
+  await asegurarRotacion();
+  const enP=x=>x&&x>=f.desde&&x<=f.hasta;
+  const rows=_rot.filter(r=>!f.reg||r.regional_id===f.reg);
+  const abierta=r=>{const e=normTxt(r.estado_requisicion),p=normTxt(r.estado_proceso);return e!=='ANULADO'&&(e==='VACANTE'||(!p.includes('CERRADO')&&!r.ingresa_nombre));};
+  const dCont=r=>fechaIngreso(r)&&r.fecha_requisicion?Math.max(0,diasEntre(r.fecha_requisicion,fechaIngreso(r))):'';
+  const fila=r=>({'Consecutivo':r.consecutivo??'','Regional':r.regional_id?rNombre(r.regional_id):'','Ciudad':r.ciudad||'','Fecha salida':fechaSalida(r)||'','Fecha activación requisición':r.fecha_requisicion||'',
+    'Cargo':r.cargo||'','Tipo':r.tipo_cargo||'','Empresa':r.empresa||'','Motivo requisición':r.motivo_requisicion||'','Sale':r.sale_nombre||'','CC sale':r.sale_cedula||'','Motivo salida':r.motivo_salida||'',
+    'Cuenta como retiro':esSalida(r)?'Sí':'No','Ingresa':r.ingresa_nombre||'','CC ingresa':r.ingresa_cedula||'','Fecha contratación':fechaIngreso(r)||'','Días contratación':dCont(r),
+    'Estado requisición':r.estado_requisicion||'','Estado proceso':r.estado_proceso||'','Origen':r.origen==='automatica'?'Automática (retiro)':'Manual / Excel'});
+  const periodo=rows.filter(r=>enP(r.fecha_requisicion)||enP(fechaSalida(r))||enP(fechaIngreso(r)));
+  const sal=rows.filter(r=>esSalida(r)&&enP(fechaSalida(r))),ing=rows.filter(r=>r.ingresa_nombre&&normTxt(r.estado_requisicion)!=='ANULADO'&&enP(fechaIngreso(r)));
+  const ab=rows.filter(abierta);
+  const regsR=f.reg?f.regs:regionales.filter(r=>rows.some(x=>x.regional_id===r.id));
+  const resumen=regsR.map(g=>{const s=sal.filter(r=>r.regional_id===g.id),i=ing.filter(r=>r.regional_id===g.id),t=i.map(dCont).filter(v=>v!=='');
+    return{'Regional':g.nombre,'Salidas (cuentan para rotación)':s.length,'De ellas conductores':s.filter(esConductorReq).length,'Ingresos':i.length,
+      'Días promedio de contratación':t.length?Math.round(t.reduce((a,b)=>a+b,0)/t.length):'','Vacantes abiertas hoy':ab.filter(r=>r.regional_id===g.id).length};});
+  const mot={};sal.forEach(r=>{const k=(r.motivo_salida||'Sin motivo').trim();mot[k]=(mot[k]||0)+1;});
+  const vac=ab.map(r=>{const porAct=r.fecha_requisicion>hoy();return{...fila(r),'Días abierta':r.fecha_requisicion&&!porAct?diasEntre(r.fecha_requisicion,hoy()):'','Situación':porAct?'Por activar':'Abierta'};})
+    .sort((a,b)=>(b['Días abierta']||0)-(a['Días abierta']||0));
+  libroRep([['Resumen por regional',resumen],['Requisiciones del periodo',periodo.map(fila)],['Salidas del periodo',sal.map(fila)],['Ingresos del periodo',ing.map(fila)],
+    ['Motivos de salida',Object.entries(mot).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({'Motivo':k,'Salidas':v,'%':pctRep(v,sal.length)}))],['Vacantes abiertas hoy',vac]],
+    `Requisiciones_${f.sufijo}.xlsx`,portadaRep('Requisiciones y contratación',f,[['Salidas','Reemplazos sin anular; no cuentan promociones, traslados ni mayor cupo. Se fechan por la fecha de salida.']]));
+}
+async function repAusentismo(){
+  const f=repFiltros();if(!f)return;
+  let qa=db.from('rrhh_ausentismo').select('*').gte('fecha_fin',f.desde).lte('fecha_inicio',f.hasta).order('fecha_inicio');
+  if(f.reg)qa=qa.eq('regional_id',f.reg);
+  const[ra,rt]=await Promise.all([qa,db.from('rrhh_tipos_ausencia').select('*').order('orden'),cargarPlantillas()]);
+  if(ra.error)throw ra.error;
+  const L=ra.data||[],tipos=rt.data||[];
+  const cuenta=t=>{const x=tipos.find(y=>y.nombre===t);return x?x.cuenta_ausentismo!==false:true;};
+  const hasta=f.hasta>hoy()&&f.desde<=hoy()?hoy():f.hasta;
+  const diasPer=f.desde<=hasta?diasEntre(f.desde,hasta)+1:0;
+  const dP=a=>diasEnPeriodo(a,f.desde,hasta);
+  const regsR=f.reg?f.regs:regionales.filter(r=>basePersonas(r.id).total>0||L.some(a=>a.regional_id===r.id));
+  const resumen=regsR.map(g=>{const b=basePersonas(g.id).total,ls=L.filter(a=>a.regional_id===g.id);
+    const d=Math.round(ls.filter(a=>cuenta(a.tipo)).reduce((s,a)=>s+dP(a),0)*10)/10;
+    return{'Regional':g.nombre,'Personas (base)':b,'Días del periodo':diasPer,'Días programados':b*diasPer,'Días perdidos (cuentan)':d,'% ausentismo':b*diasPer?pctRep(d,b*diasPer):'',
+      'Personas con ausencias':new Set(ls.filter(a=>cuenta(a.tipo)).map(a=>a.conductor_id||normTxt(a.persona_nombre))).size,
+      'Otras ausencias (días, no cuentan)':Math.round(ls.filter(a=>!cuenta(a.tipo)).reduce((s,a)=>s+dP(a),0)*10)/10};});
+  const pt={};L.forEach(a=>{const p=pt[a.tipo]??={'Tipo':a.tipo,'Cuenta en el %':cuenta(a.tipo)?'Sí':'No','Ausencias':0,'Días en el periodo':0};p['Ausencias']++;p['Días en el periodo']=Math.round((p['Días en el periodo']+dP(a))*10)/10;});
+  const pp={};L.forEach(a=>{const k=a.conductor_id||normTxt(a.persona_nombre);const p=pp[k]??={'Persona':a.persona_nombre,'Cédula':a.persona_cedula||'','Regional':rNombre(a.regional_id),'Ausencias':0,'Días que cuentan':0,'Otros días':0};
+    p['Ausencias']++;const d=dP(a);if(cuenta(a.tipo))p['Días que cuentan']=Math.round((p['Días que cuentan']+d)*10)/10;else p['Otros días']=Math.round((p['Otros días']+d)*10)/10;});
+  const det=L.map(a=>({'Persona':a.persona_nombre,'Cédula':a.persona_cedula||'','Regional':rNombre(a.regional_id),'Tipo':a.tipo,'Cuenta en el %':cuenta(a.tipo)?'Sí':'No',
+    'Desde':a.fecha_inicio,'Hasta':a.fecha_fin,'Días':Number(a.dias),'Días en el periodo':dP(a),'Observación':a.observacion||'','Con soporte':a.soporte_path?'Sí':'No'}));
+  libroRep([['Resumen por regional',resumen],['Por tipo',Object.values(pt).sort((a,b)=>b['Días en el periodo']-a['Días en el periodo'])],
+    ['Por persona',Object.values(pp).sort((a,b)=>b['Días que cuentan']-a['Días que cuentan'])],['Detalle',det]],`Ausentismo_${f.sufijo}.xlsx`,
+    portadaRep('Ausentismo',f,[['Fórmula','% = días de ausencia que cuentan ÷ (personas base × días del periodo). El periodo en curso se cuenta hasta hoy.']]));
+}
+
+// 7) Conductores por regional (solo Coordinación nacional, como el Panel nacional)
+async function repConductoresRegional(){
+  if(USER_ROL!=='gerente'){toast('Solo Coordinación nacional',true);return;}
+  const f=repFiltros();if(!f)return;
+  const h=hoy();
+  let qc=db.from('conductores').select('id,nombre,cedula,cargo,regional_id,vinculacion,empresa_temporal,fecha_ingreso,fecha_retiro,motivo_retiro,activo').order('nombre');
+  let qa=db.from('rrhh_ausentismo').select('conductor_id,persona_nombre,persona_cedula,regional_id,tipo,fecha_inicio,fecha_fin,observacion').lte('fecha_inicio',h).gte('fecha_fin',h);
+  if(f.reg){qc=qc.eq('regional_id',f.reg);qa=qa.eq('regional_id',f.reg);}
+  const[rr,rc,ra]=await Promise.all([db.rpc('conductores_resumen_regional'),qc,qa]);
+  if(rc.error)throw rc.error;
+  const conds=rc.data||[],aus=ra.data||[];
+  const nov=c=>aus.find(a=>a.conductor_id===c.id)||aus.find(a=>!a.conductor_id&&c.cedula&&soloDigitos(a.persona_cedula)===c.cedula);
+  const res=(rr.data||[]).filter(r=>!f.reg||r.regional_id===f.reg).map(r=>({'Regional':rNombre(r.regional_id),'Titulares':r.titulares??'','Factor':r.factor??'','Requeridos':r.requeridos??'',
+    'Activos':r.en_listado?r.activos:'Sin listado','Faltan':r.requeridos&&r.en_listado?Math.max(0,r.requeridos-r.activos):'','Sobran':r.requeridos&&r.en_listado?Math.max(0,r.activos-r.requeridos):'',
+    '% cobertura':r.requeridos&&r.en_listado?pctRep(r.activos,r.requeridos):'','Operativos hoy':r.en_listado?(r.operativos_hoy??r.activos):'','No operativos hoy':r.no_operativos||0,
+    'Motivos':Object.entries(r.motivos||{}).map(([t,n])=>`${t}: ${n}`).join(' · '),'Directos':r.directos??'','Temporales':r.temporales??'','Vacantes abiertas':r.vacantes_abiertas||0,'Retiros del mes':r.retiros_mes||0}))
+    .sort((a,b)=>a['Regional'].localeCompare(b['Regional']));
+  const lista=conds.filter(c=>c.activo!==false).map(c=>{const n=nov(c);return{'Regional':rNombre(c.regional_id),'Conductor':c.nombre,'Cédula':c.cedula||'','Cargo':c.cargo||'',
+    'Vinculación':(c.vinculacion||'directo')==='temporal'?'Temporal':'Directo','Empresa temporal':c.empresa_temporal||'','Fecha ingreso':c.fecha_ingreso||'',
+    'Hoy':n?'No operativo':'Operativo','Novedad':n?.tipo||'','Desde':n?.fecha_inicio||'','Hasta':n?.fecha_fin||''};});
+  const enP=x=>x&&x>=f.desde&&x<=f.hasta;
+  const ret=conds.filter(c=>c.activo===false&&enP(c.fecha_retiro)).map(c=>({'Regional':rNombre(c.regional_id),'Conductor':c.nombre,'Cédula':c.cedula||'','Cargo':c.cargo||'','Fecha retiro':c.fecha_retiro,'Motivo':c.motivo_retiro||''}));
+  libroRep([['Por regional',res.length?res:[{'Nota':rr.error?'Falta ejecutar conductores_panel.sql: '+rr.error.message:'Sin datos'}]],['No operativos hoy',lista.filter(x=>x['Hoy']!=='Operativo')],['Conductores activos',lista],['Retiros del periodo',ret]],
+    `Conductores_por_regional_${f.sufijo}.xlsx`,portadaRep('Conductores por regional',f,[['Corte de "hoy"',fmtF(h)]]));
+}
 
 // ── REPORTE MANTENIMIENTO ───────────────────────────────────
 async function generarReporteMantenimiento(){
@@ -5617,13 +6033,8 @@ function prepSelectRegAud(){
   }
 }
 
-async function cargarAuditorias(){
-  prepSelectRegAud();
-  const reg=document.getElementById('aud-reg').value;
-  const cont=document.getElementById('aud-cats');
-  cont.innerHTML='<div class="card"><div class="loading"><div class="spinner"></div></div></div>';
-  if(!reg){cont.innerHTML='<div class="card" style="color:var(--text2)">No hay regionales activas.</div>';return;}
-  try{
+// Carga y evalúa todos los requisitos de auditoría de una regional (lo usan Auditorías y Reportes)
+async function datosAuditoria(reg){
     const hoyD=new Date();
     const mesIni=fechaLocal(new Date(hoyD.getFullYear(),hoyD.getMonth(),1));
     const hace7=fechaLocal(new Date(Date.now()-6*86400000));
@@ -5641,7 +6052,16 @@ async function cargarAuditorias(){
     const prog=rProg.error?null:(rProg.data||[]);
     const resAll=AUD_REQ.map(req=>evaluarReqAud(req,{docs,vhs,dv,lavs,cls,conds,prog,hoyD}));
     const res=resAll.filter(r=>!r.req.noAud); // lo que no es de auditoría solo se ve en Conductores
-    _aud={reg,docs,vhs,conds,prog,res,resAll,dv};
+  return{reg,docs,vhs,conds,prog,res,resAll,dv};
+}
+async function cargarAuditorias(){
+  prepSelectRegAud();
+  const reg=document.getElementById('aud-reg').value;
+  const cont=document.getElementById('aud-cats');
+  cont.innerHTML='<div class="card"><div class="loading"><div class="spinner"></div></div></div>';
+  if(!reg){cont.innerHTML='<div class="card" style="color:var(--text2)">No hay regionales activas.</div>';return;}
+  try{
+    _aud=await datosAuditoria(reg);
     pintarAuditorias();
   }catch(e){
     const msg=/auditoria_documentos/.test(e.message||'')?'Falta ejecutar auditorias.sql en Supabase.':e.message;
@@ -6984,8 +7404,8 @@ function cuadroMes(regIds,anio,mes){
 const fmtN=v=>v==null?'':(Math.round(v*10)/10).toLocaleString('es-CO');
 const fmtP=v=>v==null?'':(Math.round(v*100)/100).toLocaleString('es-CO',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
 const colRot=v=>v==null?'inherit':v<=3?'var(--green-dark)':v<=6?'#B26A00':'var(--red-dark)';
-function regsCuadro(){
-  const reg=document.getElementById('rot-reg').value;
+function regsCuadro(){return regsConDatosRot(document.getElementById('rot-reg').value);}
+function regsConDatosRot(reg){
   if(reg&&reg!=='__sin')return regionales.filter(r=>r.id===reg);
   const conDatos=new Set((_rotM||[]).map(r=>r.regional_id));
   Object.entries(_rotAuto).forEach(([id,a])=>{if(a.conductores>0)conDatos.add(id);});
@@ -7125,6 +7545,9 @@ async function recargarRotM(){
 let _rotMErr='';
 function exportarCuadroRot(){
   const anio=+document.getElementById('rot-anio').value;const regs=regsCuadro();if(!regs.length)return;
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,hojaCuadroRot(anio,regs),'Rotación conductores');XLSX.writeFile(wb,`Cuadro_rotacion_conductores_${anio}.xlsx`);
+}
+function hojaCuadroRot(anio,regs){
   const aoa=[['Regional','Ítem',...MESES,'Año']];
   const FIL=[['teoricos','Conductores teóricos'],['inicial','Inicial'],['final','Final'],['pe','PE = Promedio efectivo'],['salidas','D = Salidas'],['ingresos','Ingresos (reemplazos)'],['rot','R = Rotación'],['cob','Cobertura']];
   const add=(nombre,ids)=>{const cs=Array.from({length:12},(_,i)=>cuadroMes(ids,anio,i+1));const res=resumenCuadro(ids,anio,0);
@@ -7133,7 +7556,7 @@ function exportarCuadroRot(){
   regs.forEach(r=>add(r.nombre,[r.id]));if(regs.length>1)add('NACIONAL',regs.map(r=>r.id));
   const ws=XLSX.utils.aoa_to_sheet(aoa);
   Object.keys(ws).forEach(c=>{if(c[0]==='!')return;const cell=ws[c];const row=XLSX.utils.decode_cell(c).r;if(row>0&&typeof cell.v==='number'&&/Rotación|Cobertura/.test(aoa[row][1]))cell.z='0.00%';});
-  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Rotación conductores');XLSX.writeFile(wb,`Cuadro_rotacion_conductores_${anio}.xlsx`);
+  return ws;
 }
 
 // ── PERSONAL · Rotación ───────────────────────────────────────
