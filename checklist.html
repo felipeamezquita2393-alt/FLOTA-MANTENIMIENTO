@@ -467,13 +467,12 @@ async function enviarChecklist(){
     if(error)throw error;
 
     // Crear alertas automáticas por fallas en checklist
+    // Misma gravedad que usa la criticidad: crítico = alta, importante = media, menor = baja
     const ITEM_PRIORIDAD={
-      frenos:'alta',nivel_aceite:'alta',sin_fugas:'alta',
-      luces:'media',llantas:'media',pito_reversa:'media',
-      soat:'alta',tecnomecanica:'alta',
-      extintor:'media',botiquin:'baja',cinturon:'media',
-      nivel_agua:'media',plataforma:'baja',
-      termo_refrigeracion:'media',furgon_interno:'baja'
+      frenos:'alta',llantas:'alta',falla_motor:'alta',sin_fugas:'alta',nivel_aceite:'alta',
+      soat:'alta',tecnomecanica:'alta',extintor:'alta',botiquin:'alta',plataforma:'alta',termo_refrigeracion:'alta',
+      luces:'media',pito_reversa:'media',nivel_agua:'media',cinturon:'media',
+      furgon_interno:'media',dano_furgon_interno:'media'
     };
     const ITEM_LABEL={
       frenos:'Frenos',nivel_aceite:'Nivel de aceite',sin_fugas:'Sin fugas',
@@ -481,7 +480,8 @@ async function enviarChecklist(){
       soat:'SOAT',tecnomecanica:'Tecnicomecánica',
       extintor:'Extintor',botiquin:'Botiquín',cinturon:'Cinturón',
       nivel_agua:'Nivel de agua',plataforma:'Plataforma',
-      termo_refrigeracion:'Termo refrigeración',furgon_interno:'Furgón interno'
+      termo_refrigeracion:'Termo refrigeración',furgon_interno:'Furgón interno',
+      falla_motor:'Falla de motor / pérdida de potencia',dano_furgon_interno:'Daño interno del furgón'
     };
     const fallasAlertas=Object.entries(estado).filter(([k,v])=>v===false&&ITEM_LABEL[k]);
     if(fallasAlertas.length&&clData){
@@ -524,46 +524,7 @@ async function enviarChecklist(){
       await db.from('vehiculos').update({km_actuales:parseInt(km),updated_at:new Date().toISOString()}).eq('id',vehiculoActual.id);
     }
 
-    // Calcular y guardar criticidad desde el frontend
-    try{
-      const pChasis     = (estado.frenos===false||estado.nivel_aceite===false||estado.sin_fugas===false) ? 3
-                        : (estado.luces===false||estado.llantas===false) ? 2 : 1;
-      const pFurgon     = estado.furgon_interno===false ? 3
-                        : (estado.cinturon===false||estado.botiquin===false||estado.extintor===false) ? 2 : 1;
-      const pPlataforma = estado.plataforma===false ? 3 : 1;
-      const pRefrig     = estado.termo_refrigeracion===false ? 3 : 1;
-
-      // Verificar si ya existe registro hoy
-      const{data:existing}=await db.from('criticidad_vehiculo')
-        .select('id').eq('vehiculo_id',vehiculoActual.id).eq('fecha',hoy()).single();
-
-      if(existing){
-        // Actualizar registro existente
-        await db.from('criticidad_vehiculo').update({
-          puntaje_chasis: pChasis,
-          puntaje_furgon: pFurgon,
-          puntaje_plataforma: pPlataforma,
-          puntaje_refrigeracion: pRefrig,
-          observaciones: document.getElementById('cl-obs').value||null,
-          fuente: 'checklist',
-        }).eq('id', existing.id);
-      } else {
-        // Insertar nuevo registro
-        await db.from('criticidad_vehiculo').insert({
-          vehiculo_id: vehiculoActual.id,
-          regional_id: vehiculoActual.regional_id,
-          fecha: hoy(),
-          puntaje_chasis: pChasis,
-          puntaje_furgon: pFurgon,
-          puntaje_plataforma: pPlataforma,
-          puntaje_refrigeracion: pRefrig,
-          observaciones: document.getElementById('cl-obs').value||null,
-          fuente: 'checklist',
-        });
-      }
-    }catch(critErr){
-      console.warn('Criticidad no guardada:', critErr.message);
-    }
+    // La criticidad del vehículo la calcula la base de datos al guardar el checklist (criticidad_ajuste.sql)
 
     // Mostrar pantalla de éxito
     const fallas=Object.entries(estado).filter(([k,v])=>v===false).map(([k])=>LABELS[k]);

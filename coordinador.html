@@ -116,6 +116,30 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .rep-chip button{border:none;background:none;cursor:pointer;font-size:14px;line-height:1;color:inherit;padding:0 2px}
 .al-filtros{display:grid;grid-template-columns:minmax(120px,1fr) minmax(200px,2fr) minmax(110px,1fr) auto;gap:10px;margin-bottom:8px}
 @media(max-width:700px){.al-filtros{grid-template-columns:1fr 1fr}}
+.crit-como{align-self:stretch;margin-top:14px;font-size:12px;color:var(--text2)}
+.crit-como summary{cursor:pointer;color:var(--blue);font-weight:600}
+.crit-como>div{margin-top:8px;line-height:1.6;background:var(--bg2,#F5F7FB);border-radius:8px;padding:10px}
+.crit-urg-card{max-height:560px;overflow:auto}
+.urg-item{border:1px solid var(--border);border-left:4px solid #E24B4A;border-radius:8px;padding:9px 10px;margin-bottom:8px}
+.urg-item.ma{border-left-color:#BA7517}
+.urg-hdr{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.urg-hdr b{font-size:14px}
+.urg-meta{font-size:11px;color:var(--text3);flex:1}
+.urg-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.urg-chip{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+.urg-chip.c{background:#FDECEC;color:#A32D2D}
+.urg-chip.i{background:#FFF3E0;color:#8A4B00}
+.urg-chip.m{background:#EEF2F7;color:#4A5568}
+.urg-sub{font-size:12px;font-weight:700;color:var(--amber-dark,#854F0B);margin:14px 0 8px}
+.ff-row{display:grid;grid-template-columns:170px 1fr 120px;align-items:center;gap:10px;padding:5px 4px;border-radius:6px;cursor:pointer}
+.ff-row:hover,.ff-row.sel{background:var(--bg2,#F5F7FB)}
+.ff-lbl{font-size:12px;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ff-track{height:18px;background:var(--bg2,#F0F3F8);border-radius:4px;overflow:hidden}
+.ff-bar{height:100%;border-radius:4px;transition:width .4s}
+.ff-val{font-size:12px;color:var(--text2);white-space:nowrap}
+.ff-val b{color:var(--text);font-size:13px}
+.ff-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+@media(max-width:640px){.ff-row{grid-template-columns:100px 1fr 70px;gap:6px}.ff-val span{display:none}}
 </style>
 <base target="_blank">
 </head>
@@ -1141,11 +1165,41 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
             <div class="card-title" style="margin-bottom:16px;align-self:flex-start">Criticidad general de flota</div>
             <canvas id="crit-pie" width="220" height="220"></canvas>
             <div id="crit-pie-legend" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;justify-content:center"></div>
+            <details class="crit-como"><summary>¿Cómo se calcula?</summary>
+              <div>Con el <b>último checklist</b> de cada vehículo:<br>
+              <b style="color:var(--red)">ALTA</b>: 1 falla crítica o más, o 4 fallas o más.<br>
+              <b style="color:var(--amber)">MEDIA ALTA</b>: 2 fallas importantes o más, o 3 fallas.<br>
+              <b style="color:var(--blue)">MEDIA BAJA</b>: 1 falla importante.<br>
+              <b style="color:var(--green)">BAJA</b>: sin fallas.<br><br>
+              <b>Críticas</b> (seguridad, legales o sin ellas no se le cumple al cliente): frenos, llantas, falla de motor, fugas, nivel de aceite, SOAT, tecnomecánica, extintor, botiquín, plataforma, termo de refrigeración.<br>
+              <b>Importantes:</b> luces, pito de reversa, nivel de agua, cinturón, furgón interno, daño interno del furgón.</div></details>
           </div>
-          <div class="card">
-            <div class="card-title" style="margin-bottom:14px">Distribución por regional</div>
-            <div id="crit-por-regional"></div>
+          <div class="card crit-urg-card">
+            <div class="card-hdr" style="margin-bottom:6px"><span class="card-title" style="color:var(--red-dark,#A32D2D)">🚨 Intervenir primero</span><span class="badge b-red" id="crit-urg-n">0</span></div>
+            <div style="font-size:11px;color:var(--text3);margin-bottom:8px">Vehículos en criticidad alta, del más urgente al menos urgente, con lo que falló en su último checklist.</div>
+            <div id="crit-urgentes"><div class="loading"><div class="spinner"></div></div></div>
           </div>
+        </div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
+            <span class="card-title">📊 Fallas más recurrentes en checklist</span>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <select id="ff-dias" onchange="cargarFallasRecurrentes()" style="font-size:12px;padding:5px 8px;border:0.5px solid var(--border);border-radius:var(--r)">
+                <option value="7">Últimos 7 días</option><option value="30" selected>Últimos 30 días</option><option value="90">Últimos 90 días</option></select>
+              <select id="ff-medida" onchange="pintarFallasRecurrentes()" style="font-size:12px;padding:5px 8px;border:0.5px solid var(--border);border-radius:var(--r)">
+                <option value="rep">Contar reportes</option><option value="veh">Contar vehículos</option></select>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text3);margin:2px 0 10px" id="ff-info"></div>
+          <div id="ff-barras"><div class="loading"><div class="spinner"></div></div></div>
+          <div id="ff-detalle" style="display:none;margin-top:12px"></div>
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text2);margin-top:10px">
+            <span><span class="ff-dot" style="background:#E24B4A"></span>Crítica</span><span><span class="ff-dot" style="background:#E0A030"></span>Importante</span>
+            <span style="color:var(--text3)">Toca una barra para ver qué placas la reportan.</span></div>
+        </div>
+        <div class="card" style="margin-bottom:16px">
+          <div class="card-title" style="margin-bottom:14px">Distribución por regional</div>
+          <div id="crit-por-regional"></div>
         </div>
 
         <!-- Listados por criticidad -->
@@ -1203,9 +1257,9 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
               <th style="text-align:center">Furgón</th>
               <th style="text-align:center">Plataforma</th>
               <th style="text-align:center">Refrigeración</th>
-              <th>Criticidad</th><th>Fecha</th><th></th>
+              <th>Criticidad</th><th>Qué falló</th><th>Fecha</th><th></th>
             </tr></thead>
-            <tbody id="crit-body"><tr><td colspan="9" class="loading"><div class="spinner"></div></td></tr></tbody>
+            <tbody id="crit-body"><tr><td colspan="10" class="loading"><div class="spinner"></div></td></tr></tbody>
             </table>
           </div>
         </div>
@@ -2607,7 +2661,7 @@ async function cargarChecklists(){
     if(!cls?.length){tb.innerHTML='<tr><td colspan="8" class="empty">Sin checklists para esta fecha</td></tr>';}
     else{
       tb.innerHTML=cls.map(c=>{
-        const fallas=Object.entries(c).filter(([k,v])=>['soat','tecnomecanica','luces','llantas','nivel_aceite','nivel_agua','sin_fugas','frenos','extintor','botiquin','cinturon','plataforma','termo_refrigeracion','furgon_interno'].includes(k)&&v===false).map(([k])=>k);
+        const fallas=Object.keys(LABELS_CL).filter(k=>c[k]===false);
         return`<tr>
           <td style="font-weight:600">${esc(c.vehiculos?.placa||'—')}</td>
           <td>${esc(c.conductor_nombre||'—')}</td>
@@ -2855,11 +2909,13 @@ async function cargarCriticidad(){
   const tb=document.getElementById('crit-body');
   tb.innerHTML='<tr><td colspan="9" class="loading"><div class="spinner"></div></td></tr>';
   try{
-    let q=db.from('criticidad_vehiculo').select('id,fecha,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,criticidad,observaciones,fuente,vehiculo_id,regional_id,vehiculos(placa,tipo,figura)').order('fecha',{ascending:false});
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
     const filtro=document.getElementById('crit-filtro').value;
-    if(filtro)q=q.eq('criticidad',filtro);
-    const{data,error}=await q;if(error)throw error;
+    const consulta=cols=>{let q=db.from('criticidad_vehiculo').select(cols).order('fecha',{ascending:false});
+      if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);return q;};
+    const base='id,fecha,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,criticidad,observaciones,fuente,vehiculo_id,regional_id,vehiculos(placa,tipo,figura)';
+    let{data,error}=await consulta(base+',items_falla');
+    if(error&&/items_falla/.test(error.message||''))({data,error}=await consulta(base));   // aún no se ejecuta criticidad_ajuste.sql
+    if(error)throw error;
     const seen=new Set();
     const ultimos=(data||[]).filter(r=>{if(seen.has(r.vehiculo_id))return false;seen.add(r.vehiculo_id);return true;});
     const alta=ultimos.filter(r=>r.criticidad==='ALTA').length;
@@ -2872,9 +2928,12 @@ async function cargarCriticidad(){
     document.getElementById('crit-baja').textContent=baja;
     const bc=document.getElementById('badge-crit');
     if(alta>0){bc.textContent=alta;bc.style.display='';}else{bc.textContent='';bc.style.display='none';}
-    if(!ultimos.length){tb.innerHTML='<tr><td colspan="9" class="empty">Sin registros — los conductores deben enviar checklists para generar criticidad</td></tr>';return;}
-    ordenarCriticidad(ultimos);
-    tb.innerHTML=ultimos.map(r=>`<tr>
+    if(!ultimos.length){tb.innerHTML='<tr><td colspan="10" class="empty">Sin registros — los conductores deben enviar checklists para generar criticidad</td></tr>';return;}
+    // El filtro se aplica sobre el ÚLTIMO registro de cada vehículo (antes mostraba vehículos que alguna vez tuvieron ese nivel)
+    const lista=filtro?ultimos.filter(r=>r.criticidad===filtro):ultimos;
+    if(ultimos.length&&!lista.length){tb.innerHTML='<tr><td colspan="10" class="empty">Ningún vehículo está hoy en ese nivel</td></tr>';return;}
+    ordenarCriticidad(lista);
+    tb.innerHTML=lista.map(r=>`<tr>
       <td style="font-weight:600">${esc(r.vehiculos?.placa||'—')}</td>
       <td style="font-size:12px">${esc(rNombre(r.regional_id))}</td>
       <td style="text-align:center">${bPuntaje(r.puntaje_chasis)}</td>
@@ -2882,13 +2941,14 @@ async function cargarCriticidad(){
       <td style="text-align:center">${bPuntaje(r.puntaje_plataforma)}</td>
       <td style="text-align:center">${bPuntaje(r.puntaje_refrigeracion)}</td>
       <td>${bCrit(r.criticidad)}</td>
+      <td><div class="urg-chips" style="margin:0">${r.items_falla?.length?chipsFallas(r.items_falla):`<span style="font-size:11px;color:var(--text3)">${r.items_falla?'—':(r.fuente==='manual'?'Manual':'')}</span>`}</div></td>
       <td style="font-size:12px">${fmtF(r.fecha)}</td>
       <td style="display:flex;gap:4px">
         <button class="btn btn-sm" onclick="verHistCrit('${r.vehiculo_id}','${escJs(r.vehiculos?.placa||'')}')">Historial</button>
         ${r.criticidad!=='BAJA'?`<button class="btn btn-sm btn-green" onclick="confirmarReparacion('${r.vehiculo_id}','${escJs(r.vehiculos?.placa||'')}','${r.id}')">✓ Reparado</button>`:''}
       </td>
     </tr>`).join('');
-  }catch(e){tb.innerHTML=`<tr><td colspan="9" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
+  }catch(e){tb.innerHTML=`<tr><td colspan="10" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
 }
 
 async function verHistCrit(vid,placa){
@@ -3757,6 +3817,105 @@ function switchCritTab(tab){
   if(tab==='detalle') cargarCriticidad();
 }
 
+
+// ── Gravedad de los ítems del checklist (igual que en la base de datos: criticidad_ajuste.sql) ──
+const GRAV_ITEM={frenos:'c',llantas:'c',falla_motor:'c',sin_fugas:'c',nivel_aceite:'c',soat:'c',tecnomecanica:'c',
+  extintor:'c',botiquin:'c',plataforma:'c',termo_refrigeracion:'c',
+  luces:'i',pito_reversa:'i',nivel_agua:'i',cinturon:'i',furgon_interno:'i',dano_furgon_interno:'i'};
+const ORD_GRAV={c:0,i:1,m:2};
+function chipsFallas(items){
+  return [...items].sort((a,b)=>(ORD_GRAV[GRAV_ITEM[a]??'m'])-(ORD_GRAV[GRAV_ITEM[b]??'m']))
+    .map(k=>`<span class="urg-chip ${GRAV_ITEM[k]||'m'}" title="${GRAV_ITEM[k]==='c'?'Crítica':GRAV_ITEM[k]==='i'?'Importante':'Menor'}">${esc(ITEM_LABEL_AL[k]||LABELS_CL[k]||k)}</span>`).join('');
+}
+function irAlertasPlaca(placa){
+  const f=document.getElementById('al-f-placa');if(f)f.value=placa;
+  ['al-f-tipo','al-f-prio'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ir('alertas');
+}
+async function cargarUrgentesCrit(ultimos){
+  const el=document.getElementById('crit-urgentes');if(!el)return;
+  const alta=ultimos.filter(r=>r.criticidad==='ALTA'),ma=ultimos.filter(r=>r.criticidad==='MEDIA ALTA');
+  document.getElementById('crit-urg-n').textContent=alta.length;
+  const ids=[...alta,...ma].map(r=>r.vehiculo_id).filter(Boolean);
+  if(!ids.length){el.innerHTML='<div class="empty" style="padding:20px">Sin vehículos en criticidad alta ni media alta ✓</div>';return;}
+  const desde=new Date(Date.now()-90*864e5).toISOString().slice(0,10);
+  // Historial reciente (para saber desde cuándo está en ALTA y qué falló) + alertas abiertas como respaldo
+  let rh=await db.from('criticidad_vehiculo').select('vehiculo_id,fecha,criticidad,items_falla').in('vehiculo_id',ids).gte('fecha',desde).order('fecha',{ascending:false});
+  if(rh.error)rh=await db.from('criticidad_vehiculo').select('vehiculo_id,fecha,criticidad').in('vehiculo_id',ids).gte('fecha',desde).order('fecha',{ascending:false});
+  const ra=await db.from('alertas').select('vehiculo_id,item_checklist,origen,tipo_alerta,estado').in('vehiculo_id',ids).neq('estado','resuelta');
+  const hist={};(rh.data||[]).forEach(h=>(hist[h.vehiculo_id]??=[]).push(h));
+  const alAb={};(ra.data||[]).forEach(a=>{if(a.item_checklist)(alAb[a.vehiculo_id]??=new Set()).add(a.item_checklist);});
+  const info=r=>{
+    const hs=hist[r.vehiculo_id]||[];
+    const items=hs[0]?.items_falla||[...(alAb[r.vehiculo_id]||[])];
+    let desdeF=r.fecha;for(const h of hs){if(h.criticidad===r.criticidad)desdeF=h.fecha;else break;}
+    const dias=desdeF?Math.max(0,diasEntre(desdeF,hoy())):0;
+    return{r,items,dias,crit:items.filter(k=>GRAV_ITEM[k]==='c').length};
+  };
+  const ord=(a,b)=>b.crit-a.crit||b.dias-a.dias||b.items.length-a.items.length||String(a.r.placa||'').localeCompare(String(b.r.placa||''));
+  const A=alta.map(info).sort(ord),M=ma.map(info).sort(ord);
+  const tarjeta=(x,cls)=>{const placa=x.r.placa||x.r.vehiculos?.placa||'—';
+    return`<div class="urg-item ${cls}">
+      <div class="urg-hdr"><b>${esc(placa)}</b>
+        <span class="urg-meta">${!REGIONAL_ID?esc(x.r.regional||rNombre(x.r.regional_id))+' · ':''}${x.dias?`${x.r.criticidad==='ALTA'?'En ALTA':'Así'} hace ${x.dias} día${x.dias===1?'':'s'}`:'Desde hoy'} · ${x.items.length} falla${x.items.length===1?'':'s'}${x.crit?` (${x.crit} crítica${x.crit===1?'':'s'})`:''}</span>
+        <button class="btn btn-sm" onclick="irAlertasPlaca('${escJs(placa)}')">Alertas</button>
+        <button class="btn btn-sm" onclick="switchCritTab('detalle');setTimeout(()=>verHistCrit('${x.r.vehiculo_id}','${escJs(placa)}'),400)">Historial</button></div>
+      ${x.items.length?`<div class="urg-chips">${chipsFallas(x.items)}</div>`:'<div style="font-size:11px;color:var(--text3);margin-top:4px">Sin detalle de fallas (registro manual o anterior al ajuste)</div>'}
+    </div>`;};
+  el.innerHTML=(A.length?A.map(x=>tarjeta(x,'')).join(''):'<div class="empty" style="padding:12px">Sin vehículos en criticidad alta ✓</div>')
+    +(M.length?`<div class="urg-sub">Atención urgente · media alta (${M.length})</div>`+M.slice(0,6).map(x=>tarjeta(x,'ma')).join('')
+      +(M.length>6?`<div style="font-size:12px;color:var(--text3)">y ${M.length-6} más — ver "Media alta" arriba</div>`:''):'');
+}
+
+// ── Gráfica: fallas más recurrentes en los checklists ──
+let _ffData=null,_ffSel=null;
+async function cargarFallasRecurrentes(){
+  const el=document.getElementById('ff-barras');if(!el)return;
+  el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
+  document.getElementById('ff-detalle').style.display='none';_ffSel=null;
+  const dias=+document.getElementById('ff-dias').value||30;
+  const desde=new Date(Date.now()-(dias-1)*864e5).toLocaleDateString('en-CA');
+  const items=Object.keys(LABELS_CL);
+  try{
+    // Se traen por páginas de 1.000 (la base no entrega más de 1.000 filas por consulta)
+    const filas=[];
+    for(let pag=0;pag<30;pag++){
+      let q=db.from('checklists').select('vehiculo_id,vehiculo_tercero_id,fecha,'+items.join(',')+',vehiculos(placa)').gte('fecha',desde).order('fecha',{ascending:false}).range(pag*1000,pag*1000+999);
+      if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+      const{data,error}=await q;if(error)throw error;
+      filas.push(...(data||[]));if(!data||data.length<1000)break;
+    }
+    const cont={};
+    filas.forEach(c=>{const placa=c.vehiculos?.placa||(c.vehiculo_tercero_id?'Tercero':'—');
+      items.forEach(k=>{if(c[k]!==false)return;const x=cont[k]??={k,rep:0,veh:new Map()};x.rep++;x.veh.set(placa,(x.veh.get(placa)||0)+1);});});
+    _ffData={dias,total:filas.length,conFalla:filas.filter(c=>items.some(k=>c[k]===false)).length,items:Object.values(cont)};
+    pintarFallasRecurrentes();
+  }catch(e){el.innerHTML=`<div style="color:var(--red);font-size:12px">Error: ${esc(e.message)}</div>`;}
+}
+function pintarFallasRecurrentes(){
+  const el=document.getElementById('ff-barras');if(!el||!_ffData)return;
+  const med=document.getElementById('ff-medida').value;
+  const val=x=>med==='veh'?x.veh.size:x.rep;
+  const lista=[..._ffData.items].sort((a,b)=>val(b)-val(a)||b.rep-a.rep);
+  document.getElementById('ff-info').textContent=`${_ffData.total} checklists en los últimos ${_ffData.dias} días · ${_ffData.conFalla} con al menos una falla (${_ffData.total?Math.round(_ffData.conFalla/_ffData.total*100):0}%)`;
+  if(!lista.length){el.innerHTML='<div class="empty" style="padding:16px">Sin fallas reportadas en el periodo ✓</div>';return;}
+  const max=Math.max(...lista.map(val));
+  el.innerHTML=lista.map(x=>{const g=GRAV_ITEM[x.k]||'i';const v=val(x);
+    return`<div class="ff-row${_ffSel===x.k?' sel':''}" onclick="detalleFallaRec('${x.k}')" title="${esc(LABELS_CL[x.k])}: ${x.rep} reportes en ${x.veh.size} vehículos">
+      <div class="ff-lbl">${esc(ITEM_LABEL_AL[x.k]||LABELS_CL[x.k]||x.k)}</div>
+      <div class="ff-track"><div class="ff-bar" style="width:${Math.max(2,Math.round(v/max*100))}%;background:${g==='c'?'#E24B4A':'#E0A030'}"></div></div>
+      <div class="ff-val"><b>${v}</b> <span>${med==='veh'?`vehículo${v===1?'':'s'} · ${x.rep} rep.`:`reporte${v===1?'':'s'} · ${x.veh.size} veh.`}</span></div></div>`;}).join('');
+}
+function detalleFallaRec(k){
+  const det=document.getElementById('ff-detalle');
+  if(_ffSel===k){_ffSel=null;det.style.display='none';pintarFallasRecurrentes();return;}
+  _ffSel=k;pintarFallasRecurrentes();
+  const x=_ffData.items.find(i=>i.k===k);if(!x)return;
+  const placas=[...x.veh.entries()].sort((a,b)=>b[1]-a[1]);
+  det.innerHTML=`<div style="font-size:12px;font-weight:700;margin-bottom:6px">${esc(ITEM_LABEL_AL[k]||LABELS_CL[k])} · placas que más lo reportan</div>
+    <div class="urg-chips">${placas.map(([p,n])=>`<span class="urg-chip ${GRAV_ITEM[k]||'i'}" style="cursor:pointer" onclick="irAlertasPlaca('${escJs(p)}')" title="Ver alertas de ${esc(p)}">${esc(p)} · ${n}</span>`).join('')}</div>`;
+  det.style.display='block';
+}
 // ── Cargar resumen criticidad ───────────────────────────────
 async function cargarResumenCriticidad(){
   try{
@@ -3792,6 +3951,12 @@ async function cargarResumenCriticidad(){
 
     // Distribución por regional
     cargarDistPorRegional(ultimos);
+
+    // Lo más urgente a intervenir
+    cargarUrgentesCrit(ultimos);
+
+    // Gráfica de fallas más recurrentes
+    cargarFallasRecurrentes();
 
     // Poblar listas por criticidad
     poblarListaCrit('crit-alta-body', alta);
