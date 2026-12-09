@@ -158,6 +158,12 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .pr-tipo small{display:block;font-size:11px;color:var(--text2);margin-top:2px;line-height:1.4}
 .pr-tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:9px;background:#E3EEFA;color:#1A4F8B;white-space:nowrap;vertical-align:1px}
 .pr-tag.out{background:#EFEAF8;color:#5B3B8C}
+.usr-paginas{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 14px;border:1px solid var(--border);border-radius:8px;padding:10px}
+.usr-paginas .grp{grid-column:1/-1;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;margin-top:6px}
+.usr-paginas label{display:flex;gap:6px;align-items:center;font-weight:400;font-size:12px;margin:0}
+.usr-paginas.off{opacity:.55}
+.usr-chips{display:flex;flex-wrap:wrap;gap:3px;max-width:330px}
+.usr-chips span{font-size:10px;background:var(--bg2,#F1F3F7);border-radius:8px;padding:1px 6px;color:var(--text2)}
 </style>
 <base target="_blank">
 </head>
@@ -486,6 +492,41 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
     <div class="modal-footer">
       <button class="btn" onclick="cerrarModal('modal-accesos')">Cancelar</button>
       <button class="btn btn-primary" onclick="guardarAccesos()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal usuario -->
+<div class="modal-overlay" id="modal-usr">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-title" id="usr-titulo">Nuevo usuario</div>
+    <input type="hidden" id="usr-id">
+    <div class="form2">
+      <div class="field"><label>Correo *</label><input id="usr-email" type="email" placeholder="nombre@empresa.com" autocomplete="off"></div>
+      <div class="field"><label>Nombre</label><input id="usr-nombre" placeholder="Nombre de la persona" maxlength="120"></div>
+      <div class="field" id="usr-pass-f"><label>Contraseña inicial * <span style="font-weight:400;color:var(--text3)">(mín. 8)</span></label>
+        <div style="display:flex;gap:6px"><input id="usr-pass" type="text" autocomplete="off" style="flex:1"><button type="button" class="btn btn-sm" onclick="document.getElementById('usr-pass').value=generarClave()">Generar</button></div></div>
+      <div class="field"><label>Rol *</label><select id="usr-rol" onchange="cambioRolUsuario()">
+        <option value="coordinador">Coordinador</option><option value="auxiliar_operaciones">Auxiliar de operaciones (consulta)</option>
+        <option value="gestion_humana">Gestión humana</option><option value="gerencia">Gerencia (consulta)</option><option value="gerente">Coordinación nacional</option></select>
+        <div id="usr-rol-desc" style="font-size:11px;color:var(--text2);margin-top:4px"></div></div>
+      <div class="field"><label>Regional <span id="usr-reg-req"></span></label><select id="usr-reg"></select></div>
+      <div class="field" id="usr-activo-f" style="justify-content:flex-end"><label class="chk" style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="usr-activo" checked> Usuario activo (puede ingresar)</label></div>
+    </div>
+    <div id="usr-pag-box" style="margin-top:6px">
+      <div style="font-size:13px;font-weight:600;margin-bottom:6px">Páginas que puede ver</div>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;margin-bottom:8px">
+        <label style="font-weight:400"><input type="radio" name="usr-pmodo" value="rol" checked onchange="modoPaginasUsuario()"> Las de su rol</label>
+        <label style="font-weight:400"><input type="radio" name="usr-pmodo" value="elegir" onchange="modoPaginasUsuario()"> Elegir páginas</label>
+      </div>
+      <div id="usr-paginas" class="usr-paginas"></div>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between">
+      <button class="btn" id="usr-btn-clave" onclick="cambiarClaveUsuario()" style="display:none">🔑 Cambiar contraseña</button>
+      <div style="display:flex;gap:8px;margin-left:auto">
+        <button class="btn" onclick="cerrarModal('modal-usr')">Cancelar</button>
+        <button class="btn btn-primary" id="usr-guardar" onclick="guardarUsuario()">Guardar</button>
+      </div>
     </div>
   </div>
 </div>
@@ -1062,6 +1103,7 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
     <div class="snav-item" data-modulo="personal" style="display:none" data-page="rotacion" onclick="ir('rotacion')"><span>Rotación</span></div>
     <div class="snav-item" data-modulo="personal" style="display:none" data-page="ausentismo" onclick="ir('ausentismo')"><span>Ausentismo</span></div>
     <div class="snav-item" data-solo-gerente style="display:none" onclick="abrirAccesos()"><span>⚙ Accesos de coordinadores</span></div>
+    <div class="snav-item" data-solo-gerente data-page="usuarios" style="display:none" onclick="ir('usuarios')"><span>👥 Usuarios</span></div>
   </nav>
 
   <main class="main">
@@ -1461,6 +1503,36 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
         <div class="tbl-wrap"><table><thead><tr>
           <th>Qué</th><th>De → A</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>Motivo</th><th></th>
         </tr></thead><tbody id="pr-body"><tr><td colspan="8" class="loading"><div class="spinner"></div></td></tr></tbody></table></div>
+      </div>
+    </div>
+
+    <!-- USUARIOS (solo Coordinación nacional + clave de administración) -->
+    <div id="page-usuarios" class="page">
+      <div class="card" id="us-bloqueo" style="max-width:460px;margin:30px auto;text-align:center">
+        <div style="font-size:34px">🔒</div>
+        <div class="card-title" style="margin:6px 0 4px">Administración de usuarios</div>
+        <div style="font-size:12px;color:var(--text2);margin-bottom:14px">Para crear usuarios o cambiar sus permisos escribe la clave de administración.</div>
+        <input type="password" id="us-clave" placeholder="Clave de administración" autocomplete="off" onkeydown="if(event.key==='Enter')desbloquearUsuarios()" style="width:100%;margin-bottom:10px">
+        <button class="btn btn-primary" id="us-entrar" onclick="desbloquearUsuarios()" style="width:100%">Entrar</button>
+        <div id="us-clave-msg" style="font-size:12px;color:var(--red);margin-top:8px"></div>
+      </div>
+      <div id="us-panel" style="display:none">
+        <div class="card">
+          <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
+            <span class="card-title">Usuarios</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <input id="us-buscar" class="sel-sm" placeholder="Buscar correo o nombre" oninput="pintarUsuarios()" style="width:180px">
+              <select id="us-f-rol" class="sel-sm" onchange="pintarUsuarios()"><option value="">Todos los roles</option></select>
+              <select id="us-f-est" class="sel-sm" onchange="pintarUsuarios()"><option value="">Activos e inactivos</option><option value="1">Activos</option><option value="0">Inactivos</option></select>
+              <button class="btn btn-sm btn-primary" onclick="abrirUsuario()">+ Nuevo usuario</button>
+              <button class="btn btn-sm" onclick="cambiarClaveAdmin()">🔑 Clave de administración</button>
+              <button class="btn btn-sm" onclick="bloquearUsuarios()">🔒 Bloquear</button>
+            </div>
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>Usuario</th><th>Rol</th><th>Regional</th><th>Páginas</th><th>Estado</th><th>Último ingreso</th><th></th></tr></thead>
+          <tbody id="us-body"></tbody></table></div>
+          <div style="font-size:11px;color:var(--text3);margin-top:8px">Las páginas definen qué ve cada usuario en el menú. Lo que puede modificar depende del rol: Gerencia y Auxiliar de operaciones solo consultan, y cada quien ve solo los datos de su regional (excepto Coordinación nacional, Gerencia y Gestión humana sin regional).</div>
+        </div>
       </div>
     </div>
 
@@ -2422,7 +2494,7 @@ const db=createClient(
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpeHRxdG9wcHBiY2x4cWRhcmRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5Njk2ODAsImV4cCI6MjA5MjU0NTY4MH0.WRYBP4006NZrRCNBpoclVWSz64zQfE2sjFslVc4imDg'
 );
 
-let REGIONAL_ID=null, USER_ROL=null, USER_EMAIL='', USER_ID=null;
+let REGIONAL_ID=null, USER_ROL=null, USER_EMAIL='', USER_ID=null, PAGINAS_USUARIO=null;
 var regionales=[];
 
 // Fecha en hora local (Colombia). toISOString() usa UTC y después de las 7 p. m. devolvía el día siguiente.
@@ -2467,9 +2539,9 @@ const PAGINAS_ROL={
   gestion_humana:['conductores','auditorias','bpm','rotacion','ausentismo','reportes'],
   auxiliar_operaciones:['dashboard','disponibilidad','checklists','flota','documentos','conductores','insp-vh'],
 };
-function puedePagina(pg){const l=PAGINAS_ROL[USER_ROL];return!l||l.includes(pg);}
+function puedePagina(pg){const l=PAGINAS_USUARIO||PAGINAS_ROL[USER_ROL];return!l||l.includes(pg);}
 function aplicarMenuRol(){
-  const l=PAGINAS_ROL[USER_ROL];if(!l)return;
+  const l=PAGINAS_USUARIO||PAGINAS_ROL[USER_ROL];if(!l)return;
   // Se ocultan (no se borran): otras partes de la página actualizan sus contadores
   document.querySelectorAll('.snav-item[data-page]').forEach(e=>{if(!l.includes(e.dataset.page))e.classList.add('oculto-rol');});
   document.querySelectorAll('.snav-sec').forEach(sec=>{let n=sec.nextElementSibling,hay=false;while(n&&!n.classList.contains('snav-sec')){if(n.classList.contains('snav-item')&&n.dataset.page&&!n.classList.contains('oculto-rol'))hay=true;n=n.nextElementSibling;}if(!hay)sec.classList.add('oculto-rol');});
@@ -2480,7 +2552,10 @@ async function checkAuth(){
   USER_EMAIL=session.user.email;USER_ID=session.user.id;
   // El rol y la regional se leen de perfiles_usuario (el usuario no puede modificarlos).
   // Antes se leían de user_metadata, que el propio usuario puede cambiar desde el navegador.
-  const{data:perfil}=await db.from('perfiles_usuario').select('rol,regional_id,nombre_regional').eq('user_id',session.user.id).maybeSingle();
+  const{data:perfil}=await db.from('perfiles_usuario').select('*').eq('user_id',session.user.id).maybeSingle();
+  if(perfil&&perfil.activo===false){document.body.innerHTML='<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;flex-direction:column;gap:10px"><p>Tu usuario está desactivado. Contacta a Coordinación nacional.</p><button onclick="db.auth.signOut().then(()=>location.href=\'login.html\')">Salir</button></div>';return false;}
+  // Páginas elegidas para este usuario por Coordinación nacional (si no hay, las de su rol)
+  PAGINAS_USUARIO=perfil&&perfil.rol!=='gerente'&&Array.isArray(perfil.paginas)?perfil.paginas:null;
   if(!perfil){document.body.innerHTML=`<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;flex-direction:column;gap:10px"><p>Tu usuario no tiene un perfil asignado. Contacta al administrador.</p><button onclick="db.auth.signOut().then(()=>location.href='login.html')" style="padding:8px 16px;cursor:pointer;border:1px solid #ccc;border-radius:6px">Cerrar sesión</button></div>`;return false;}
   USER_ROL=perfil.rol||'coordinador';
   const regNom=perfil.nombre_regional||null;
@@ -2516,7 +2591,7 @@ async function cerrarSesion(){await db.auth.signOut();window.location.href='logi
 // ── Nav ──
 function ir(page){
   if(!puedePagina(page)){toast('Tu usuario no tiene acceso a esta sección',true);return;}
-  if(PAGINAS_MODULO[page]&&!puedeModulo(PAGINAS_MODULO[page])&&!(PAGINAS_ROL[USER_ROL]||[]).includes(page)){toast('Este módulo aún no está habilitado para tu usuario',true);return;}
+  if(PAGINAS_MODULO[page]&&!puedeModulo(PAGINAS_MODULO[page])&&!(PAGINAS_USUARIO||PAGINAS_ROL[USER_ROL]||[]).includes(page)){toast('Este módulo aún no está habilitado para tu usuario',true);return;}
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.snav-item').forEach(a=>a.classList.remove('active'));
   document.getElementById('page-'+page).classList.add('active');
@@ -2527,6 +2602,7 @@ function ir(page){
   if(page==='retorno')prepRetorno();
   if(page==='flota')cargarFlota();
   if(page==='prestamos')cargarPaginaPrestamos();
+  if(page==='usuarios')abrirUsuarios();
   if(page==='disponibilidad')cargarDispDetalle();
   if(page==='checklists')cargarChecklists();
   if(page==='criticidad'){switchCritTab('resumen');cargarResumenCriticidad();}
@@ -2544,6 +2620,183 @@ function ir(page){
   if(page==='ausentismo')cargarAusentismo();
 }
 function onFiltro(){REGIONAL_ID=verTodas()?(document.getElementById('filtro-regional').value||null):REGIONAL_ID;cargarDashboard();}
+
+// ══ USUARIOS (solo Coordinación nacional, con clave de administración) ═════════
+// La clave se valida en la base (cifrada allá) y solo queda en memoria mientras la página está abierta.
+let _admClave=null,_admTimer=null,_usuarios=[];
+const ROL_DESC={
+  gerente:'Administra todo, todas las regionales. Ve todas las páginas.',
+  coordinador:'Su regional. Registra y modifica la información operativa.',
+  gestion_humana:'Calidad y Personal. Con regional, solo esa; sin regional, todas.',
+  gerencia:'Solo consulta, todas las regionales.',
+  auxiliar_operaciones:'Solo consulta, su regional.'};
+const ROL_NOM={gerente:'Coordinación nacional',coordinador:'Coordinador',gestion_humana:'Gestión humana',gerencia:'Gerencia (consulta)',auxiliar_operaciones:'Auxiliar de operaciones (consulta)'};
+function abrirUsuarios(){
+  if(USER_ROL!=='gerente'){toast('Solo Coordinación nacional',true);return;}
+  document.getElementById('us-bloqueo').style.display=_admClave?'none':'';
+  document.getElementById('us-panel').style.display=_admClave?'':'none';
+  if(_admClave)cargarUsuarios();else setTimeout(()=>document.getElementById('us-clave').focus(),100);
+}
+async function desbloquearUsuarios(){
+  const inp=document.getElementById('us-clave'),msg=document.getElementById('us-clave-msg'),btn=document.getElementById('us-entrar');
+  const clave=inp.value;if(!clave){msg.textContent='Escribe la clave';return;}
+  btn.disabled=true;msg.textContent='';
+  try{
+    const{data,error}=await db.rpc('admin_probar_clave',{p_clave:clave});
+    if(error)throw error;
+    if(!data){msg.textContent='Clave incorrecta. Después de 5 intentos fallidos se bloquea 15 minutos.';inp.select();return;}
+    _admClave=clave;inp.value='';
+    // Se vuelve a pedir después de 30 minutos
+    clearTimeout(_admTimer);_admTimer=setTimeout(()=>{bloquearUsuarios(true);},30*60000);
+    abrirUsuarios();
+  }catch(e){msg.textContent=/admin_probar_clave/.test(e.message||'')?'Falta ejecutar usuarios_admin.sql en Supabase':e.message;}
+  finally{btn.disabled=false;}
+}
+function bloquearUsuarios(auto){
+  _admClave=null;_usuarios=[];clearTimeout(_admTimer);
+  document.getElementById('us-body').innerHTML='';
+  if(document.getElementById('page-usuarios').classList.contains('active'))abrirUsuarios();
+  if(auto)toast('La administración de usuarios se bloqueó por tiempo. Escribe la clave de nuevo.');
+}
+async function rpcAdmin(fn,args){
+  if(!_admClave){abrirUsuarios();throw new Error('Escribe la clave de administración');}
+  const r=await db.rpc(fn,{p_clave:_admClave,...args});
+  if(r.error&&/vencida|incorrecta/.test(r.error.message||'')){bloquearUsuarios();}
+  if(r.error)throw r.error;
+  return r.data;
+}
+async function cargarUsuarios(){
+  const tb=document.getElementById('us-body');
+  tb.innerHTML='<tr><td colspan="7" class="loading"><div class="spinner"></div></td></tr>';
+  try{
+    _usuarios=await rpcAdmin('admin_listar_usuarios',{})||[];
+    const fr=document.getElementById('us-f-rol');
+    if(fr.options.length<2)Object.entries(ROL_NOM).forEach(([k,v])=>fr.add(new Option(v,k)));
+    fr.querySelector('option[value="__sin"]')||fr.add(new Option('Sin perfil','__sin'));
+    pintarUsuarios();
+  }catch(e){tb.innerHTML=`<tr><td colspan="7" style="color:var(--red);padding:12px">${esc(e.message)}</td></tr>`;}
+}
+// Catálogo de páginas, tomado del menú
+function catalogoPaginas(){
+  const out=[];let grp='Principal';
+  document.querySelectorAll('.sidenav > .snav-sec, .sidenav > .snav-item[data-page]').forEach(e=>{
+    if(e.classList.contains('snav-sec')){grp=e.textContent.trim();return;}
+    const pg=e.dataset.page;if(pg==='usuarios')return;
+    out.push({pg,grp,txt:(e.querySelector('span')?.textContent||pg).trim()});
+  });
+  return out;
+}
+const nomPagina=pg=>catalogoPaginas().find(x=>x.pg===pg)?.txt||pg;
+// Páginas por defecto de un rol (para "Las de su rol")
+function paginasDeRol(rol){
+  if(rol==='gerente')return catalogoPaginas().map(x=>x.pg);
+  if(PAGINAS_ROL[rol])return PAGINAS_ROL[rol].slice();
+  return catalogoPaginas().map(x=>x.pg).filter(pg=>pg!=='gerencial'&&(!PAGINAS_MODULO[pg]||MOD_VISIBLE[PAGINAS_MODULO[pg]]));
+}
+function pintarUsuarios(){
+  const q=normTxt(document.getElementById('us-buscar').value),fr=document.getElementById('us-f-rol').value,fe=document.getElementById('us-f-est').value;
+  const l=_usuarios.filter(u=>(!q||normTxt(u.email+' '+(u.nombre||'')).includes(q))&&(!fr||(fr==='__sin'?!u.rol:u.rol===fr))&&(!fe||(fe==='1')===!!u.activo));
+  const tb=document.getElementById('us-body');
+  if(!l.length){tb.innerHTML='<tr><td colspan="7" class="empty">Ningún usuario con estos filtros</td></tr>';return;}
+  tb.innerHTML=l.map(u=>{
+    const pags=u.rol==='gerente'?'<span style="font-size:11px;color:var(--text3)">Todas</span>':u.paginas?`<div class="usr-chips">${u.paginas.map(p=>`<span>${esc(nomPagina(p))}</span>`).join('')}</div>`:'<span style="font-size:11px;color:var(--text3)">Las de su rol</span>';
+    return`<tr${u.activo?'':' style="opacity:.6"'}>
+      <td><b>${esc(u.email)}</b>${u.nombre?`<div style="font-size:11px;color:var(--text2)">${esc(u.nombre)}</div>`:''}${u.user_id===USER_ID?'<div style="font-size:10px;color:var(--blue)">Tú</div>':''}</td>
+      <td style="font-size:12px">${u.rol?esc(ROL_NOM[u.rol]||u.rol):'<span class="badge b-amber">Sin perfil</span>'}</td>
+      <td style="font-size:12px">${esc(u.regional||(u.rol?'Todas':'—'))}</td>
+      <td>${u.rol?pags:''}</td>
+      <td>${u.activo?'<span class="badge b-green">Activo</span>':'<span class="badge b-gray">Inactivo</span>'}</td>
+      <td style="font-size:11px;color:var(--text2)">${u.ultimo_ingreso?new Date(u.ultimo_ingreso).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}):'Nunca'}</td>
+      <td><button class="btn btn-sm" onclick="abrirUsuario('${u.user_id}')">${u.rol?'Editar':'Dar perfil'}</button></td></tr>`;}).join('');
+}
+function generarClave(){
+  const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';const a=new Uint32Array(10);crypto.getRandomValues(a);
+  return[...a].map(n=>c[n%c.length]).join('')+'#'+(10+a[0]%90);
+}
+function abrirUsuario(id){
+  const u=id?_usuarios.find(x=>x.user_id===id):null;
+  document.getElementById('usr-id').value=id||'';
+  document.getElementById('usr-titulo').textContent=u?(u.rol?'Editar usuario':'Dar perfil al usuario'):'Nuevo usuario';
+  const em=document.getElementById('usr-email');em.value=u?.email||'';em.disabled=!!u;
+  document.getElementById('usr-nombre').value=u?.nombre||'';
+  document.getElementById('usr-pass-f').style.display=u?'none':'';
+  document.getElementById('usr-pass').value=u?'':generarClave();
+  document.getElementById('usr-btn-clave').style.display=u?'':'none';
+  document.getElementById('usr-activo-f').style.display=u?'':'none';
+  document.getElementById('usr-activo').checked=u?!!u.activo||!u.rol:true;
+  document.getElementById('usr-rol').value=u?.rol||'coordinador';
+  const sr=document.getElementById('usr-reg');
+  sr.innerHTML='<option value="">Todas / ninguna</option>'+regionales.map(r=>`<option value="${r.id}">${esc(r.nombre)}</option>`).join('');
+  sr.value=u?.regional_id||'';
+  // Páginas
+  const box=document.getElementById('usr-paginas');let g='';
+  box.innerHTML=catalogoPaginas().map(x=>{const h=x.grp!==g?`<div class="grp">${esc(x.grp)}</div>`:'';g=x.grp;
+    return h+`<label><input type="checkbox" value="${x.pg}"> ${esc(x.txt)}</label>`;}).join('');
+  document.querySelector(`input[name="usr-pmodo"][value="${u?.paginas?'elegir':'rol'}"]`).checked=true;
+  marcarPaginasUsuario(u?.paginas||paginasDeRol(u?.rol||'coordinador'));
+  cambioRolUsuario(true);
+  document.getElementById('modal-usr').classList.add('open');
+}
+function marcarPaginasUsuario(lista){document.querySelectorAll('#usr-paginas input').forEach(i=>i.checked=lista.includes(i.value));}
+function modoPaginasUsuario(){
+  const elegir=document.querySelector('input[name="usr-pmodo"]:checked').value==='elegir';
+  const box=document.getElementById('usr-paginas');box.classList.toggle('off',!elegir);
+  box.querySelectorAll('input').forEach(i=>i.disabled=!elegir);
+  if(!elegir)marcarPaginasUsuario(paginasDeRol(document.getElementById('usr-rol').value));
+}
+function cambioRolUsuario(inicial){
+  const rol=document.getElementById('usr-rol').value;
+  document.getElementById('usr-rol-desc').textContent=ROL_DESC[rol]||'';
+  const req=rol==='coordinador'||rol==='auxiliar_operaciones';
+  document.getElementById('usr-reg-req').innerHTML=req?'<span style="color:var(--red)">*</span>':rol==='gestion_humana'?'<span style="font-weight:400;color:var(--text3)">(vacía = todas)</span>':'<span style="font-weight:400;color:var(--text3)">(no aplica)</span>';
+  document.getElementById('usr-pag-box').style.display=rol==='gerente'?'none':'';
+  if(!inicial&&document.querySelector('input[name="usr-pmodo"]:checked').value==='rol')marcarPaginasUsuario(paginasDeRol(rol));
+  modoPaginasUsuario();
+}
+async function guardarUsuario(){
+  const id=document.getElementById('usr-id').value,email=document.getElementById('usr-email').value.trim();
+  const nombre=document.getElementById('usr-nombre').value.trim(),rol=document.getElementById('usr-rol').value;
+  let reg=document.getElementById('usr-reg').value||null;
+  if(rol==='gerente'||rol==='gerencia')reg=null;
+  if((rol==='coordinador'||rol==='auxiliar_operaciones')&&!reg){toast('Elige la regional',true);return;}
+  const elegir=document.querySelector('input[name="usr-pmodo"]:checked').value==='elegir';
+  const pags=elegir?[...document.querySelectorAll('#usr-paginas input:checked')].map(i=>i.value):null;
+  if(elegir&&!pags.length){toast('Marca al menos una página',true);return;}
+  const btn=document.getElementById('usr-guardar');btn.disabled=true;
+  try{
+    if(!id){
+      const pass=document.getElementById('usr-pass').value;
+      if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast('Correo no válido',true);return;}
+      if(pass.length<8){toast('La contraseña debe tener al menos 8 caracteres',true);return;}
+      await rpcAdmin('admin_crear_usuario',{p_email:email,p_password:pass,p_nombre:nombre,p_rol:rol,p_regional:reg,p_paginas:pags});
+      cerrarModal('modal-usr');
+      alert(`Usuario creado ✓\n\nCorreo: ${email.toLowerCase()}\nContraseña: ${pass}\n\nEnvíale estos datos por un medio seguro. Ya puede ingresar.`);
+    }else{
+      const activo=document.getElementById('usr-activo').checked;
+      if(id===USER_ID&&(!activo||rol!=='gerente')){toast('No puedes quitarte el rol de Coordinación nacional ni desactivarte',true);return;}
+      await rpcAdmin('admin_guardar_perfil',{p_user:id,p_nombre:nombre,p_rol:rol,p_regional:reg,p_paginas:pags,p_activo:activo});
+      cerrarModal('modal-usr');toast('Usuario actualizado ✓ (los cambios se le aplican la próxima vez que abra o recargue el aplicativo)');
+    }
+    cargarUsuarios();
+  }catch(e){toast('No se pudo guardar: '+e.message,true);}
+  finally{btn.disabled=false;}
+}
+async function cambiarClaveUsuario(){
+  const id=document.getElementById('usr-id').value;const u=_usuarios.find(x=>x.user_id===id);if(!u)return;
+  const nueva=prompt(`Nueva contraseña para ${u.email} (mínimo 8 caracteres):`,generarClave());
+  if(nueva===null)return;
+  if(nueva.length<8){toast('Mínimo 8 caracteres',true);return;}
+  try{await rpcAdmin('admin_cambiar_clave',{p_user:id,p_password:nueva});alert(`Contraseña cambiada ✓\n\n${u.email}\n${nueva}\n\nEnvíasela por un medio seguro.`);}
+  catch(e){toast('Error: '+e.message,true);}
+}
+async function cambiarClaveAdmin(){
+  const nueva=prompt('Nueva clave de administración (mínimo 10 caracteres). Guárdala bien: sin ella nadie podrá administrar usuarios.');
+  if(nueva===null)return;
+  if(nueva.length<10){toast('Mínimo 10 caracteres',true);return;}
+  if(prompt('Escríbela otra vez para confirmar')!==nueva){toast('No coinciden',true);return;}
+  try{await rpcAdmin('admin_cambiar_clave_admin',{p_nueva:nueva});_admClave=nueva;toast('Clave de administración cambiada ✓');}
+  catch(e){toast('Error: '+e.message,true);}
+}
 
 // ══ PRÉSTAMOS ENTRE REGIONALES ═════════════════════════════════════
 // El conductor / vehículo sigue siendo de su regional (origen). Mientras el préstamo está vigente:
@@ -2790,7 +3043,13 @@ async function init(){
   }
   { const nv=document.getElementById('nav-insp-vh'); if(nv&&(USER_ROL==='coordinador'||USER_ROL==='auxiliar_operaciones'))nv.style.display=''; }
   aplicarMenuRol();
-  if(USER_ROL==='gestion_humana'){ir('conductores');actualizarBadgeAuditorias();actualizarBadgeBPM();return;}
+  if(USER_ROL==='gestion_humana'&&!PAGINAS_USUARIO){ir('conductores');actualizarBadgeAuditorias();actualizarBadgeBPM();return;}
+  if(!puedePagina('dashboard')){
+    const primera=[...document.querySelectorAll('.snav-item[data-page]')].map(e=>e.dataset.page).find(pg=>puedePagina(pg)&&pg!=='insp-vh');
+    if(primera)ir(primera);
+    if(puedeModulo('calidad')){actualizarBadgeAuditorias();actualizarBadgeBPM();}
+    return;
+  }
   await cargarDashboard();
   if(puedeModulo('calidad')){actualizarBadgeAuditorias();actualizarBadgeBPM();}
 }
@@ -8000,7 +8259,7 @@ function puedeModulo(m){return USER_ROL==='gerente'||(USER_ROL==='gestion_humana
 function aplicarAccesosMenu(){
   const cal=puedeModulo('calidad'),per=puedeModulo('personal');
   // Roles de consulta con páginas puntuales de un módulo (ej. auxiliar de operaciones → Conductores)
-  const pr=(typeof PAGINAS_ROL!=='undefined'&&PAGINAS_ROL[USER_ROL])||[];
+  const pr=PAGINAS_USUARIO||(typeof PAGINAS_ROL!=='undefined'&&PAGINAS_ROL[USER_ROL])||[];
   const ver=(e,ok)=>ok||(e.dataset.page?pr.includes(e.dataset.page):Object.entries(PAGINAS_MODULO).some(([pg,m])=>m===e.dataset.modulo&&pr.includes(pg)));
   document.querySelectorAll('[data-modulo="calidad"]').forEach(e=>e.style.display=ver(e,cal)?'':'none');
   document.querySelectorAll('[data-modulo="personal"]').forEach(e=>e.style.display=ver(e,per)?'':'none');
