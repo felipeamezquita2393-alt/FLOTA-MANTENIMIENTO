@@ -7339,6 +7339,10 @@ async function importarConductores(input){
       vistos.set(cedula,nombre);
       const tel=String(col(fila,['CELULAR'])||col(fila,['TELEFONO','MOVIL'])).trim()||null;
       const it={nombre,cedula,cargo:String(col(fila,['CARGO','ROL'])).trim()||'Conductor',telefono:tel,regional_id:reg};
+      // Vinculación: TRASLADAR = directo; cualquier otra empresa (ej. SOLITEMP) = temporal
+      const emp=String(col(fila,['EMPRESA','VINCULACION'])).replace(/\s+/g,' ').trim();
+      if(emp){if(/TRASLADAR|DIRECT/.test(normTxt(emp)))it.vinculacion='directo';else{it.vinculacion='temporal';it.empresa_temporal=emp.toUpperCase();}}
+      const fIng=aFecha(col(fila,['FECHADEINGRESO','FECHAINGRESO','INGRESO']));if(fIng)it.fecha_ingreso=fIng;
       // Fechas de vencimiento que trae el listado (quedan registradas; solo falta subir el soporte)
       const fechas={};
       for(const [req,palabras] of [['curso_manipulacion',['CARNET','MANIPULACION']],['concepto_medico',['EXAMEN','CONCEPTOMEDICO']]]){
