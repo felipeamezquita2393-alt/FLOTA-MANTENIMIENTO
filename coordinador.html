@@ -3077,7 +3077,8 @@ async function cargarFueraDash(){
     let q=db.from('eventos_mantenimiento')
       .select('id,fecha_entrada,hora_entrada,prioridad,descripcion_trabajo,tipo,perdida_total,regional_id,vehiculos(id,placa,tipo,figura,es_tercero,empresa_tercero),talleres(nombre,tipo),tipos_mantenimiento(nombre)')
       .eq('estado','en_proceso').order('fecha_entrada',{ascending:true});
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+    await cargarPrestamos();
+    q=qRegVh(q);   // también los vehículos prestados desde/hacia la regional
     const{data:ev,error}=await q;if(error)throw error;
 
     // Reemplazos activos
@@ -3110,7 +3111,7 @@ async function cargarFueraDash(){
         : `${d}d`;
       const tColor=d>=7?'var(--red)':d>=3?'var(--amber)':'var(--green)';
       return`<tr style="${e.perdida_total?'background:rgba(198,40,40,0.06);border-left:3px solid var(--red)':''}">
-        <td style="font-weight:600;color:${e.perdida_total?'var(--red)':'inherit'}">${esc(e.vehiculos?.placa||'—')}${e.perdida_total?' <span class="badge b-red" style="font-size:10px">PÉRDIDA TOTAL</span>':''}${e.vehiculos?.es_tercero?' <span class="badge b-blue" style="font-size:10px">3°</span>':''}</td>
+        <td style="font-weight:600;color:${e.perdida_total?'var(--red)':'inherit'}">${esc(e.vehiculos?.placa||'—')}${e.vehiculos?.id?' '+etqVh(e.vehiculos.id):''}${e.perdida_total?' <span class="badge b-red" style="font-size:10px">PÉRDIDA TOTAL</span>':''}${e.vehiculos?.es_tercero?' <span class="badge b-blue" style="font-size:10px">3°</span>':''}</td>
         <td>${bFig(e.vehiculos?.figura||'titular',e.vehiculos?.es_tercero)}</td>
         <td style="font-size:12px">${esc(rNombre(e.regional_id))}</td>
         <td style="font-size:12px">${esc(e.talleres?.nombre||'—')}</td>
@@ -3277,7 +3278,8 @@ async function cargarFuera(){
   const tb=document.getElementById('fuera-body');
   try{
     let q=db.from('eventos_mantenimiento').select('id,fecha_entrada,prioridad,descripcion_trabajo,perdida_total,regional_id,vehiculos(id,placa,tipo,figura,es_tercero),talleres(nombre,tipo),tipos_mantenimiento(nombre)').eq('estado','en_proceso').order('fecha_entrada',{ascending:true});
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+    await cargarPrestamos();
+    q=qRegVh(q);
     const{data:ev,error}=await q;if(error)throw error;
 
     let qr=db.from('reemplazos_activos').select('titular_id,reemplazo_id,motivo').eq('activo',true);
@@ -3295,7 +3297,7 @@ async function cargarFuera(){
       const d=diasFuera(e.fecha_entrada);
       const reem=rMap.get(e.vehiculos?.id);
       return`<tr style="${e.perdida_total?'background:rgba(198,40,40,0.06);box-shadow:inset 3px 0 0 var(--red)':''}">
-        <td style="font-weight:600;color:${e.perdida_total?'var(--red)':'inherit'}">${esc(e.vehiculos?.placa||'—')}${e.perdida_total?' <span class="badge b-red" style="font-size:10px">PÉRDIDA TOTAL</span>':''}</td>
+        <td style="font-weight:600;color:${e.perdida_total?'var(--red)':'inherit'}">${esc(e.vehiculos?.placa||'—')}${e.vehiculos?.id?' '+etqVh(e.vehiculos.id):''}${e.perdida_total?' <span class="badge b-red" style="font-size:10px">PÉRDIDA TOTAL</span>':''}</td>
         <td>${bFig(e.vehiculos?.figura||'titular')}</td>
         <td>${esc(rNombre(e.regional_id))}</td>
         <td>${esc(e.talleres?.nombre||'—')}<br><span style="font-size:11px;color:var(--text2)">${e.talleres?.tipo?lTaller(e.talleres.tipo):''}</span></td>
@@ -3471,7 +3473,8 @@ async function cargarHistorial(){
   tb.innerHTML='<tr><td colspan="9" class="loading"><div class="spinner"></div></td></tr>';
   try{
     let q=db.from('eventos_mantenimiento').select('id,fecha_entrada,hora_entrada,fecha_salida,hora_salida,dias_en_taller,costo,descripcion_trabajo,tipo,regional_id,vehiculos(id,placa,tipo),talleres(nombre),tipos_mantenimiento(nombre)').order('fecha_entrada',{ascending:false});
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+    await cargarPrestamos();
+    q=qRegVh(q);
     if(document.getElementById('h-desde').value)q=q.gte('fecha_entrada',document.getElementById('h-desde').value);
     if(document.getElementById('h-hasta').value)q=q.lte('fecha_entrada',document.getElementById('h-hasta').value);
     if(document.getElementById('h-tipo').value)q=q.eq('tipo',document.getElementById('h-tipo').value);
@@ -3725,13 +3728,15 @@ async function reactivar(vid,placa){
 // ── Entrada a taller con reemplazo ──
 async function prepEntrada(){
   try{
+    await cargarPrestamos();
     let qv=db.from('vehiculos').select('id,placa,tipo,figura,estado,regional_id,es_tercero').eq('activo',true).order('placa');
-    if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
-    const{data:vhs}=await qv;
+    qv=qRegVh(qv,REGIONAL_ID,'regional_id','id');
+    const{data:vhs0}=await qv;
+    const vhs=(vhs0||[]).filter(v=>!REGIONAL_ID||regEfVh(v)===REGIONAL_ID);
     const{data:tal}=await db.from('talleres').select('id,nombre,tipo,regional_id').eq('activo',true).order('nombre');
     const{data:tms}=await db.from('tipos_mantenimiento').select('id,nombre').eq('activo',true).order('nombre');
 
-    document.getElementById('e-vh').innerHTML='<option value="">Seleccionar vehículo...</option>'+(vhs||[]).filter(v=>v.tipo!=='remolque').map(v=>`<option value="${v.id}" data-reg="${v.regional_id||''}" data-fig="${esc(v.figura)}">${esc(v.placa)}${v.es_tercero?' [3°]':''} [${esc(rNombre(v.regional_id))}] — ${esc(v.figura)} — ${esc(v.estado)}</option>`).join('');
+    document.getElementById('e-vh').innerHTML='<option value="">Seleccionar vehículo...</option>'+(vhs||[]).filter(v=>v.tipo!=='remolque').map(v=>`<option value="${v.id}" data-reg="${v.regional_id||''}" data-fig="${esc(v.figura)}">${esc(v.placa)}${v.es_tercero?' [3°]':''} [${esc(rNombre(v.regional_id))}]${prestVh(v.id)?` (prestado a ${esc(rNombre(prestVh(v.id).regional_destino))})`:''} — ${esc(v.figura)} — ${esc(v.estado)}</option>`).join('');
 
     // Talleres filtrados por regional si aplica
     const talFiltrados=REGIONAL_ID?(tal||[]).filter(t=>!t.regional_id||t.regional_id===REGIONAL_ID):(tal||[]);
@@ -3801,7 +3806,7 @@ async function submitEntrada(e){
         titular_id:vhOpt.value,
         reemplazo_id:reemVhId!=='tercero_manual'?reemVhId:null,
         evento_id:ev.id,
-        regional_id:vhOpt.dataset.reg||null,
+        regional_id:prestVh(vhOpt.value)?.regional_destino||vhOpt.dataset.reg||null,
         fecha_inicio:document.getElementById('e-fecha').value,
         activo:true,
         motivo:reemObs||null,
@@ -3821,7 +3826,8 @@ async function submitEntrada(e){
 async function prepRetorno(){
   try{
     let q=db.from('eventos_mantenimiento').select('id,fecha_entrada,regional_id,vehiculos(id,placa),talleres(nombre)').eq('estado','en_proceso').order('fecha_entrada',{ascending:true});
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+    await cargarPrestamos();
+    q=qRegVh(q);
     const{data}=await q;
     document.getElementById('r-evento').innerHTML='<option value="">Seleccionar...</option>'+(data||[]).map(e=>`<option value="${e.id}" data-vh="${e.vehiculos?.id}" data-entrada="${e.fecha_entrada}">${esc(e.vehiculos?.placa)} — ${diasFuera(e.fecha_entrada)} días — ${esc(e.talleres?.nombre||'')}</option>`).join('');
     document.getElementById('r-fecha').value=hoy();
