@@ -142,6 +142,15 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 @media(max-width:640px){.ff-row{grid-template-columns:100px 1fr 70px;gap:6px}.ff-val span{display:none}}
 .sel-sm{font-size:12px;padding:5px 8px;border:0.5px solid var(--border);border-radius:var(--r)}
 .pr-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px}
+.pr-multi-f{grid-column:span 2}
+@media(max-width:640px){.pr-multi-f{grid-column:1/-1}}
+.pr-buscar{margin-bottom:6px}
+.pr-multi{max-height:210px;overflow:auto;border:1px solid var(--border);border-radius:8px;padding:4px}
+.pr-multi label{display:flex;align-items:center;gap:8px;font-weight:400;font-size:12px;padding:5px 6px;border-radius:6px;cursor:pointer;margin:0}
+.pr-multi label:hover{background:var(--bg2,#F5F7FB)}
+.pr-multi label.dis{opacity:.5;cursor:not-allowed}
+.pr-multi-vacio{font-size:12px;color:var(--text3);padding:8px}
+.pr-sel-n{font-weight:600;color:var(--blue)}
 .pr-tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:640px){.pr-tipos{grid-template-columns:1fr}}
 .pr-tipo{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--border);border-radius:8px;padding:9px 10px;cursor:pointer;font-weight:400}
@@ -1412,8 +1421,12 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
             <select id="pr-recurso" onchange="prepFormPrestamo()"><option value="conductor">Conductor</option><option value="vehiculo">Vehículo</option><option value="ambos">Conductor + vehículo (juntos)</option></select></div>
           <div class="field"><label>Regional que presta</label><select id="pr-origen" onchange="prepFormPrestamo()"></select></div>
           <div class="field"><label>Regional que recibe</label><select id="pr-destino"></select></div>
-          <div class="field" id="pr-cond-f"><label>Conductor</label><select id="pr-cond"><option value="">Elige la regional que presta</option></select></div>
-          <div class="field" id="pr-vh-f" style="display:none"><label>Vehículo</label><select id="pr-vh"><option value="">Elige la regional que presta</option></select></div>
+          <div class="field pr-multi-f" id="pr-cond-f"><label>Conductores <span class="pr-sel-n" id="pr-cond-n"></span></label>
+            <input class="pr-buscar" placeholder="Buscar nombre o cédula" oninput="filtrarMultiPr('pr-cond',this.value)">
+            <div class="pr-multi" id="pr-cond"><div class="pr-multi-vacio">Elige la regional que presta</div></div></div>
+          <div class="field pr-multi-f" id="pr-vh-f" style="display:none"><label>Vehículos <span class="pr-sel-n" id="pr-vh-n"></span></label>
+            <input class="pr-buscar" placeholder="Buscar placa" oninput="filtrarMultiPr('pr-vh',this.value)">
+            <div class="pr-multi" id="pr-vh"><div class="pr-multi-vacio">Elige la regional que presta</div></div></div>
           <div class="field"><label>Desde</label><input type="date" id="pr-desde"></div>
           <div class="field"><label>Hasta <span style="font-weight:400;color:var(--text3)">(opcional)</span></label><input type="date" id="pr-hasta"></div>
           <div class="field" style="grid-column:1/-1"><label>Tipo de préstamo</label>
@@ -2652,46 +2665,60 @@ async function prepFormPrestamo(inicial){
   const rec=document.getElementById('pr-recurso').value;
   document.getElementById('pr-cond-f').style.display=rec==='vehiculo'?'none':'';
   document.getElementById('pr-vh-f').style.display=rec==='conductor'?'none':'';
+  contarMultiPr();
   if(inicial)return;
   const reg=ori.value;
   [...des.options].forEach(o=>o.disabled=!!o.value&&o.value===reg);
   if(des.value===reg)des.value='';
   const sc=document.getElementById('pr-cond'),sv=document.getElementById('pr-vh');
-  if(!reg){sc.innerHTML=sv.innerHTML='<option value="">Elige la regional que presta</option>';return;}
-  sc.innerHTML=sv.innerHTML='<option value="">Cargando…</option>';
+  if(!reg){sc.innerHTML=sv.innerHTML='<div class="pr-multi-vacio">Elige la regional que presta</div>';contarMultiPr();return;}
+  if(sc.dataset.reg===reg&&!inicial){return;}   // misma regional: no se pierde lo marcado
+  sc.dataset.reg=reg;
+  sc.innerHTML=sv.innerHTML='<div class="pr-multi-vacio">Cargando…</div>';
   const[rc,rv]=await Promise.all([
     db.from('conductores').select('id,nombre,cedula').eq('regional_id',reg).eq('activo',true).order('nombre'),
     db.from('vehiculos').select('id,placa,figura,estado').eq('regional_id',reg).eq('activo',true).neq('tipo','remolque').or('es_tercero.is.null,es_tercero.eq.false').order('placa')]);
   await cargarPrestamos(true);
-  sc.innerHTML='<option value="">Elige el conductor</option>'+(rc.data||[]).map(c=>{const p=prestCond(c.id);
-    return`<option value="${c.id}"${p?' disabled':''}>${esc(c.nombre)}${c.cedula?' · '+esc(c.cedula):''}${p?' (ya prestado)':''}</option>`;}).join('');
-  sv.innerHTML='<option value="">Elige el vehículo</option>'+(rv.data||[]).map(v=>{const p=prestVh(v.id);
-    return`<option value="${v.id}"${p?' disabled':''}>${esc(v.placa)} · ${v.figura==='titular'?'Titular':'Backup'}${v.estado&&v.estado!=='disponible'?' · '+esc(v.estado):''}${p?' (ya prestado)':''}</option>`;}).join('');
+  // Se pueden marcar varios a la vez
+  const item=(id,txt,busca,p)=>`<label class="${p?'dis':''}" data-q="${esc(normTxt(busca))}"><input type="checkbox" value="${id}"${p?' disabled':''} onchange="contarMultiPr()"><span>${txt}${p?` <span style="color:var(--text3)">(ya prestado a ${esc(rNombre(p.regional_destino))})</span>`:''}</span></label>`;
+  sc.innerHTML=(rc.data||[]).map(c=>item(c.id,`${esc(c.nombre)}${c.cedula?' · '+esc(c.cedula):''}`,c.nombre+' '+(c.cedula||''),prestCond(c.id))).join('')||'<div class="pr-multi-vacio">Sin conductores activos en esta regional</div>';
+  sv.innerHTML=(rv.data||[]).map(v=>item(v.id,`<b>${esc(v.placa)}</b> · ${v.figura==='titular'?'Titular':'Backup'}${v.estado&&v.estado!=='disponible'?' · '+esc(v.estado):''}`,v.placa,prestVh(v.id))).join('')||'<div class="pr-multi-vacio">Sin vehículos propios activos</div>';
+  document.querySelectorAll('.pr-buscar').forEach(i=>i.value='');
+  contarMultiPr();
 }
+const marcadosPr=id=>[...document.querySelectorAll(`#${id} input:checked`)].map(i=>i.value);
+function contarMultiPr(){
+  [['pr-cond','pr-cond-n'],['pr-vh','pr-vh-n']].forEach(([l,n])=>{const k=marcadosPr(l).length;document.getElementById(n).textContent=k?`· ${k} marcado${k>1?'s':''}`:'';});
+  const b=document.getElementById('pr-btn');if(!b)return;
+  const rec=document.getElementById('pr-recurso').value;
+  const t=(rec!=='vehiculo'?marcadosPr('pr-cond').length:0)+(rec!=='conductor'?marcadosPr('pr-vh').length:0);
+  b.textContent=t>1?`Registrar ${t} préstamos`:'Registrar préstamo';
+}
+function filtrarMultiPr(id,q){q=normTxt(q);document.querySelectorAll(`#${id} label`).forEach(l=>l.style.display=!q||l.dataset.q.includes(q)?'':'none');}
 async function guardarPrestamo(){
   if(USER_ROL!=='gerente'){toast('Solo Coordinación nacional registra préstamos',true);return;}
   const rec=document.getElementById('pr-recurso').value,ori=document.getElementById('pr-origen').value,des=document.getElementById('pr-destino').value;
-  const cond=document.getElementById('pr-cond').value,vh=document.getElementById('pr-vh').value;
+  const conds=marcadosPr('pr-cond'),vhs=marcadosPr('pr-vh');
   const desde=document.getElementById('pr-desde').value,hasta=document.getElementById('pr-hasta').value||null;
   const mod=document.querySelector('input[name="pr-mod"]:checked')?.value||'cubrir',motivo=document.getElementById('pr-motivo').value.trim()||null;
   if(!ori||!des){toast('Elige la regional que presta y la que recibe',true);return;}
   if(ori===des){toast('La regional que recibe debe ser distinta',true);return;}
-  if(rec!=='vehiculo'&&!cond){toast('Elige el conductor',true);return;}
-  if(rec!=='conductor'&&!vh){toast('Elige el vehículo',true);return;}
+  if(rec!=='vehiculo'&&!conds.length){toast('Marca al menos un conductor',true);return;}
+  if(rec!=='conductor'&&!vhs.length){toast('Marca al menos un vehículo',true);return;}
   if(!desde){toast('Indica desde cuándo',true);return;}
   if(hasta&&hasta<desde){toast('La fecha "Hasta" es anterior a "Desde"',true);return;}
   const grupo=rec==='ambos'?crypto.randomUUID():null;
   const base={regional_origen:ori,regional_destino:des,modalidad:mod,fecha_inicio:desde,fecha_fin:hasta,motivo,grupo,creado_por:USER_EMAIL};
   const filas=[];
-  if(rec!=='vehiculo')filas.push({...base,recurso:'conductor',conductor_id:cond});
-  if(rec!=='conductor')filas.push({...base,recurso:'vehiculo',vehiculo_id:vh});
+  if(rec!=='vehiculo')conds.forEach(id=>filas.push({...base,recurso:'conductor',conductor_id:id}));
+  if(rec!=='conductor')vhs.forEach(id=>filas.push({...base,recurso:'vehiculo',vehiculo_id:id}));
   const btn=document.getElementById('pr-btn');btn.disabled=true;
   try{
     const{error}=await db.from('prestamos_regionales').insert(filas);   // los dos juntos o ninguno
     if(error)throw error;
-    toast('Préstamo registrado ✓');
+    toast(filas.length>1?`${filas.length} préstamos registrados ✓`:'Préstamo registrado ✓');
     ['pr-hasta','pr-motivo'].forEach(id=>document.getElementById(id).value='');
-    document.getElementById('pr-cond').value='';document.getElementById('pr-vh').value='';
+    document.getElementById('pr-cond').dataset.reg='';   // recargar las listas (los prestados quedan bloqueados)
     await cargarPaginaPrestamos();await prepFormPrestamo();refrescarTrasPrestamo();
   }catch(e){toast('No se pudo registrar: '+e.message,true);}
   finally{btn.disabled=false;}
