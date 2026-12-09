@@ -4106,7 +4106,7 @@ async function guardarReemplazoModal(eventoId, titularId, btn){
       titular_id: titularId,
       reemplazo_id: esBk ? reemId : null,
       evento_id: eventoId,
-      regional_id: vhData?.regional_id||REGIONAL_ID,
+      regional_id: prestVh(titularId)?.regional_destino||vhData?.regional_id||REGIONAL_ID,   // donde opera (préstamos)
       fecha_inicio: hoy(),
       activo: true,
       motivo: obs||null,
