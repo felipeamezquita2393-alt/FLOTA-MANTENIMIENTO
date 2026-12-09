@@ -276,10 +276,23 @@ async function cargarVehiculos(){
   search.value='';
 
   // Vehículos propios
-  const{data:vhs}=await db.from('vehiculos')
+  const{data:vhs0}=await db.from('vehiculos')
     .select('id,placa,tipo,figura,estado,km_actuales,regional_id')
     .eq('regional_id',regId).eq('activo',true).neq('tipo','remolque')
     .order('placa');
+
+  // Préstamos entre regionales: el vehículo prestado lo reporta la regional donde está hoy
+  const{data:prest,error:ePrest}=await db.rpc('prestamos_vehiculos_hoy');
+  const prs=ePrest?[]:(prest||[]);
+  const prestadoA=new Map(prs.filter(p=>p.regional_origen===regId).map(p=>[p.vehiculo_id,p.regional_destino]));
+  const idsRecibidos=prs.filter(p=>p.regional_destino===regId).map(p=>p.vehiculo_id);
+  let recibidos=[];
+  if(idsRecibidos.length){
+    const{data:rv}=await db.from('vehiculos').select('id,placa,tipo,figura,estado,km_actuales,regional_id').in('id',idsRecibidos).eq('activo',true);
+    // Se guarda con la regional donde está (la base también lo hace sola)
+    recibidos=(rv||[]).map(v=>({...v,regional_id:regId,prestado:true}));
+  }
+  const vhs=[...(vhs0||[]).filter(v=>!prestadoA.has(v.id)),...recibidos];
 
   // Vehículos terceros activos
   const{data:terc}=await db.from('vehiculos_terceros')
@@ -313,7 +326,7 @@ function renderVehiculos(vhs,yaEnviaron){
     const enTaller=v.estado!=='disponible';
     return`<div class="placa-item" onclick="seleccionarVh('${v.id}')">
       <div>
-        <div class="placa-num">${v.placa}${v.esTercero?' <span style="font-size:11px;background:#E3F2FD;color:#1565C0;padding:2px 6px;border-radius:99px;font-weight:500">Tercero</span>':''}</div>
+        <div class="placa-num">${v.placa}${v.esTercero?' <span style="font-size:11px;background:#E3F2FD;color:#1565C0;padding:2px 6px;border-radius:99px;font-weight:500">Tercero</span>':''}${v.prestado?' <span style="font-size:11px;background:#EDE7F6;color:#4527A0;padding:2px 6px;border-radius:99px;font-weight:500">Prestado</span>':''}</div>
         <div class="placa-info">${v.tipo||'Camión'} • ${v.figura==='backup'?'Respaldo':'Titular'}${enTaller?' • En taller':''}</div>
       </div>
       <div class="placa-badge">

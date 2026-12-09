@@ -140,6 +140,15 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .ff-val b{color:var(--text);font-size:13px}
 .ff-dot{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 @media(max-width:640px){.ff-row{grid-template-columns:100px 1fr 70px;gap:6px}.ff-val span{display:none}}
+.sel-sm{font-size:12px;padding:5px 8px;border:0.5px solid var(--border);border-radius:var(--r)}
+.pr-form{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 14px}
+.pr-tipos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:640px){.pr-tipos{grid-template-columns:1fr}}
+.pr-tipo{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--border);border-radius:8px;padding:9px 10px;cursor:pointer;font-weight:400}
+.pr-tipo:has(input:checked){border-color:var(--blue);background:var(--blue-light,#E8F1FB)}
+.pr-tipo small{display:block;font-size:11px;color:var(--text2);margin-top:2px;line-height:1.4}
+.pr-tag{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:9px;background:#E3EEFA;color:#1A4F8B;white-space:nowrap;vertical-align:1px}
+.pr-tag.out{background:#EFEAF8;color:#5B3B8C}
 </style>
 <base target="_blank">
 </head>
@@ -1026,6 +1035,7 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
     <div class="snav-item" data-page="alertas" onclick="ir('alertas')"><span>Alertas</span><span class="badge b-amber" id="badge-alertas" style="display:none"></span></div>
     <div class="snav-item" data-page="historial" onclick="ir('historial')"><span>Historial</span></div>
     <div class="snav-item" data-page="flota" onclick="ir('flota')"><span>Flota completa</span></div>
+    <div class="snav-item" data-page="prestamos" onclick="ir('prestamos')"><span>🔁 Préstamos</span><span class="badge b-blue" id="badge-prest" style="display:none"></span></div>
     <div class="snav-item" data-page="insp-vh" id="nav-insp-vh" style="display:none" onclick="abrirBPMVehiculo()"><span>🚚 Inspección BPM vehículo</span></div>
     <div class="snav-sec">Registrar</div>
     <div class="snav-item" data-page="entrada" onclick="ir('entrada')"><span>Entrada a taller</span></div>
@@ -1390,6 +1400,54 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
           <tbody id="fl-body"><tr><td colspan="7" class="loading"><div class="spinner"></div></td></tr></tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <!-- PRÉSTAMOS ENTRE REGIONALES -->
+    <div id="page-prestamos" class="page">
+      <div class="card" id="pr-form-card" style="display:none">
+        <div class="card-hdr"><span class="card-title">Registrar préstamo entre regionales</span><span style="font-size:11px;color:var(--text3)">Solo Coordinación nacional</span></div>
+        <div class="pr-form">
+          <div class="field"><label>Qué se presta</label>
+            <select id="pr-recurso" onchange="prepFormPrestamo()"><option value="conductor">Conductor</option><option value="vehiculo">Vehículo</option><option value="ambos">Conductor + vehículo (juntos)</option></select></div>
+          <div class="field"><label>Regional que presta</label><select id="pr-origen" onchange="prepFormPrestamo()"></select></div>
+          <div class="field"><label>Regional que recibe</label><select id="pr-destino"></select></div>
+          <div class="field" id="pr-cond-f"><label>Conductor</label><select id="pr-cond"><option value="">Elige la regional que presta</option></select></div>
+          <div class="field" id="pr-vh-f" style="display:none"><label>Vehículo</label><select id="pr-vh"><option value="">Elige la regional que presta</option></select></div>
+          <div class="field"><label>Desde</label><input type="date" id="pr-desde"></div>
+          <div class="field"><label>Hasta <span style="font-weight:400;color:var(--text3)">(opcional)</span></label><input type="date" id="pr-hasta"></div>
+          <div class="field" style="grid-column:1/-1"><label>Tipo de préstamo</label>
+            <div class="pr-tipos">
+              <label class="pr-tipo"><input type="radio" name="pr-mod" value="cubrir" checked><span><b>Cubrir faltante</b><small>Cubre a alguien que falta. En la regional que recibe suma a los operando, la meta no cambia.</small></span></label>
+              <label class="pr-tipo"><input type="radio" name="pr-mod" value="refuerzo"><span><b>Refuerzo</b><small>Operación adicional. En la regional que recibe suma a la meta y a los operando (ej. 21 + 1 = 22).</small></span></label>
+            </div></div>
+          <div class="field" style="grid-column:1/-1"><label>Motivo</label><input id="pr-motivo" placeholder="Ej: temporada alta, cubrir incapacidad de…" maxlength="300"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px">
+          <div style="font-size:11px;color:var(--text3);max-width:620px">El conductor o vehículo sigue siendo de su regional (no se abre vacante). Mientras dure el préstamo, en la regional que presta no cuenta en la meta ni en los operando; en la que recibe cuenta según el tipo.</div>
+          <button class="btn btn-primary" id="pr-btn" onclick="guardarPrestamo()">Registrar préstamo</button>
+        </div>
+      </div>
+      <div class="metrics" style="margin-top:0">
+        <div class="metric"><div class="metric-label">Conductores prestados hoy</div><div class="metric-val" id="pr-m-c">—</div><div class="metric-sub" id="pr-m-c-sub"></div></div>
+        <div class="metric"><div class="metric-label">Vehículos prestados hoy</div><div class="metric-val" id="pr-m-v">—</div><div class="metric-sub" id="pr-m-v-sub"></div></div>
+        <div class="metric"><div class="metric-label">Programados</div><div class="metric-val" id="pr-m-p">—</div><div class="metric-sub">Empiezan más adelante</div></div>
+        <div class="metric"><div class="metric-label">Terminan en 3 días</div><div class="metric-val" id="pr-m-f">—</div><div class="metric-sub">Con fecha fin cercana</div></div>
+      </div>
+      <div class="card">
+        <div class="card-hdr" style="flex-wrap:wrap;gap:8px">
+          <span class="card-title">Préstamos</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <select id="pr-f-est" onchange="pintarPrestamos()" class="sel-sm"><option value="vigente">Vigentes hoy</option><option value="programado">Programados</option><option value="hist">Terminados / devueltos</option><option value="">Todos</option></select>
+            <select id="pr-f-rec" onchange="pintarPrestamos()" class="sel-sm"><option value="">Conductores y vehículos</option><option value="conductor">Conductores</option><option value="vehiculo">Vehículos</option></select>
+            <input id="pr-f-q" class="sel-sm" placeholder="Buscar nombre o placa" oninput="pintarPrestamos()" style="width:170px">
+            <span id="pr-count" style="font-size:12px;color:var(--text2)"></span>
+            <button class="btn btn-sm" onclick="exportarPrestamos()">⬇ Excel</button>
+          </div>
+        </div>
+        <div class="tbl-wrap"><table><thead><tr>
+          <th>Qué</th><th>De → A</th><th>Tipo</th><th>Desde</th><th>Hasta</th><th>Estado</th><th>Motivo</th><th></th>
+        </tr></thead><tbody id="pr-body"><tr><td colspan="8" class="loading"><div class="spinner"></div></td></tr></tbody></table></div>
       </div>
     </div>
 
@@ -2013,7 +2071,7 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <input type="text" id="cp-buscar" placeholder="Buscar por nombre o cédula…" oninput="pintarConductoresPage()" style="flex:1;min-width:200px;padding:7px 10px;font-size:13px;border:0.5px solid var(--border);border-radius:var(--r)">
         <select id="cp-f-estado" onchange="pintarConductoresPage()" style="font-size:12px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r)">
-          <option value="activos">Activos</option><option value="operativos">Operativos hoy</option><option value="no_operativos">No operativos hoy</option><option value="retirados">Retirados</option><option value="todos">Todos</option></select>
+          <option value="activos">Activos</option><option value="operativos">Operativos hoy</option><option value="no_operativos">No operativos hoy</option><option value="prestados">En préstamo (a otra o de otra regional)</option><option value="retirados">Retirados</option><option value="todos">Todos</option></select>
         <select id="cp-f-vinc" onchange="pintarConductoresPage()" style="font-size:12px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r)">
           <option value="">Directos y temporales</option><option value="directo">Directos</option><option value="temporal">Temporales</option></select>
         <select id="cp-f-docs" onchange="pintarConductoresPage()" style="font-size:12px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r)">
@@ -2455,6 +2513,7 @@ function ir(page){
   if(page==='entrada')prepEntrada();
   if(page==='retorno')prepRetorno();
   if(page==='flota')cargarFlota();
+  if(page==='prestamos')cargarPaginaPrestamos();
   if(page==='disponibilidad')cargarDispDetalle();
   if(page==='checklists')cargarChecklists();
   if(page==='criticidad'){switchCritTab('resumen');cargarResumenCriticidad();}
@@ -2472,6 +2531,212 @@ function ir(page){
   if(page==='ausentismo')cargarAusentismo();
 }
 function onFiltro(){REGIONAL_ID=verTodas()?(document.getElementById('filtro-regional').value||null):REGIONAL_ID;cargarDashboard();}
+
+// ══ PRÉSTAMOS ENTRE REGIONALES ═════════════════════════════════════
+// El conductor / vehículo sigue siendo de su regional (origen). Mientras el préstamo está vigente:
+//  · regional que presta: el prestado no cuenta en su meta ni en sus operando (sin vacante, sin bajar el %)
+//  · regional que recibe: suma a operando; si es "refuerzo" también suma a la meta
+let _prest=[],_prestAt=0,_prestOk=true,_vhsByIdKPI=new Map();
+const prestVigente=p=>!p.devuelto_en&&p.fecha_inicio<=hoy()&&(!p.fecha_fin||p.fecha_fin>=hoy());
+async function cargarPrestamos(force){
+  if(!force&&Date.now()-_prestAt<60000)return _prest;
+  const h=hoy();
+  const{data,error}=await db.from('prestamos_regionales').select('id,grupo,recurso,conductor_id,vehiculo_id,regional_origen,regional_destino,modalidad,fecha_inicio,fecha_fin,devuelto_en,motivo')
+    .is('devuelto_en',null).lte('fecha_inicio',h).or(`fecha_fin.is.null,fecha_fin.gte.${h}`);
+  _prestOk=!error;   // si aún no se ejecuta prestamos_regionales.sql, todo funciona como antes
+  _prest=error?[]:(data||[]);_prestAt=Date.now();
+  const b=document.getElementById('badge-prest');
+  if(b){const n=_prest.length;b.textContent=n;b.style.display=n?'':'none';}
+  return _prest;
+}
+const prestVh=id=>_prest.find(p=>p.recurso==='vehiculo'&&p.vehiculo_id===id)||null;
+const prestCond=id=>_prest.find(p=>p.recurso==='conductor'&&p.conductor_id===id)||null;
+// Regional donde está operando hoy un vehículo / conductor
+const regEfVh=v=>prestVh(v.id)?.regional_destino||v.regional_id;
+const regEfCond=c=>prestCond(c.id)?.regional_destino||c.regional_id;
+// Ids de vehículos prestados desde o hacia una regional
+const vhIdsPrestReg=reg=>_prest.filter(p=>p.recurso==='vehiculo'&&(p.regional_origen===reg||p.regional_destino===reg)).map(p=>p.vehiculo_id);
+// Consulta de una regional que además trae los vehículos prestados desde/hacia ella
+function qRegVh(q,reg=REGIONAL_ID,colReg='regional_id',colId='vehiculo_id'){
+  if(!reg)return q;
+  const ids=vhIdsPrestReg(reg);
+  return ids.length?q.or(`${colReg}.eq.${reg},${colId}.in.(${ids.join(',')})`):q.eq(colReg,reg);
+}
+// En la regional que presta solo sale de la meta si era titular; en la que recibe suma a la meta si es refuerzo
+function ajusteCupoVh(regId,vhsById){
+  let sale=0,entraRef=0;
+  _prest.forEach(p=>{if(p.recurso!=='vehiculo')return;
+    if(p.regional_origen===regId){const v=vhsById?.get(p.vehiculo_id);if(!v||v.figura==='titular')sale++;}
+    if(p.regional_destino===regId&&p.modalidad==='refuerzo')entraRef++;});
+  return{sale,entraRef,delta:entraRef-sale};
+}
+function etiquetaPrest(p,reg){
+  if(!p)return'';
+  const fin=p.fecha_fin?` hasta ${fmtF(p.fecha_fin)}`:'';
+  if(reg&&p.regional_origen===reg)return`<span class="pr-tag out" title="${p.modalidad==='refuerzo'?'Refuerzo':'Cubre faltante'}${fin}">Prestado a ${esc(rNombre(p.regional_destino))}</span>`;
+  if(reg&&p.regional_destino===reg)return`<span class="pr-tag" title="${p.modalidad==='refuerzo'?'Refuerzo':'Cubre faltante'}${fin}">Prestado de ${esc(rNombre(p.regional_origen))}</span>`;
+  return`<span class="pr-tag" title="${p.modalidad==='refuerzo'?'Refuerzo':'Cubre faltante'}${fin}">${esc(rNombre(p.regional_origen))} → ${esc(rNombre(p.regional_destino))}</span>`;
+}
+const etqVh=(v,reg=REGIONAL_ID)=>etiquetaPrest(prestVh(v.id||v),reg);
+// Un vehículo recibido en préstamo cuenta como titular en la regional que lo recibe
+const cuentaTitularVh=v=>v.figura==='titular'||!!prestVh(v.id);
+// Texto "(21 + 1 en préstamo)" junto a la meta
+function textoAjusteCupo(base,aj,reg){
+  if(!aj.sale&&!aj.entraRef)return'';
+  const p=[];if(aj.entraRef)p.push(`+ ${aj.entraRef} refuerzo en préstamo`);if(aj.sale)p.push(`− ${aj.sale} prestado${aj.sale===1?'':'s'} a otras`);
+  return` (${base} ${p.join(' ')})`;
+}
+
+// ── Página Préstamos ──
+let _prLista=[];
+const estPrest=p=>p.devuelto_en?'devuelto':p.fecha_inicio>hoy()?'programado':(p.fecha_fin&&p.fecha_fin<hoy())?'terminado':'vigente';
+const EST_PR={vigente:['b-green','Vigente'],programado:['b-blue','Programado'],terminado:['b-gray','Terminado'],devuelto:['b-gray','Devuelto']};
+async function cargarPaginaPrestamos(){
+  const esG=USER_ROL==='gerente';
+  document.getElementById('pr-form-card').style.display=esG?'':'none';
+  if(esG)prepFormPrestamo(true);
+  const tb=document.getElementById('pr-body');
+  tb.innerHTML='<tr><td colspan="8" class="loading"><div class="spinner"></div></td></tr>';
+  try{
+    let q=db.from('prestamos_regionales').select('*,conductores(nombre,cedula),vehiculos(placa,tipo)').order('fecha_inicio',{ascending:false}).limit(1000);
+    if(REGIONAL_ID)q=q.or(`regional_origen.eq.${REGIONAL_ID},regional_destino.eq.${REGIONAL_ID}`);
+    const{data,error}=await q;
+    if(error){if(/prestamos_regionales/.test(error.message||''))throw new Error('Falta ejecutar prestamos_regionales.sql en Supabase');throw error;}
+    _prLista=data||[];
+    await cargarPrestamos(true);
+    const vig=_prLista.filter(p=>estPrest(p)==='vigente');
+    const vc=vig.filter(p=>p.recurso==='conductor'),vv=vig.filter(p=>p.recurso==='vehiculo');
+    const sub=l=>{if(!REGIONAL_ID)return`${l.filter(p=>p.modalidad==='refuerzo').length} de refuerzo`;
+      const r=l.filter(p=>p.regional_destino===REGIONAL_ID).length,e=l.length-r;return`${r} recibido(s) · ${e} prestado(s) a otras`;};
+    document.getElementById('pr-m-c').textContent=vc.length;document.getElementById('pr-m-c-sub').textContent=sub(vc);
+    document.getElementById('pr-m-v').textContent=vv.length;document.getElementById('pr-m-v-sub').textContent=sub(vv);
+    document.getElementById('pr-m-p').textContent=_prLista.filter(p=>estPrest(p)==='programado').length;
+    const en3=new Date(Date.now()+3*864e5).toLocaleDateString('en-CA');
+    document.getElementById('pr-m-f').textContent=vig.filter(p=>p.fecha_fin&&p.fecha_fin<=en3).length;
+    pintarPrestamos();
+  }catch(e){tb.innerHTML=`<tr><td colspan="8" style="color:var(--red);padding:12px">${esc(e.message)}</td></tr>`;}
+}
+const nombrePrest=p=>p.recurso==='vehiculo'?(p.vehiculos?.placa||'Vehículo'):(p.conductores?.nombre||'Conductor');
+function prestamosFiltrados(){
+  const fe=document.getElementById('pr-f-est').value,fr=document.getElementById('pr-f-rec').value,q=normTxt(document.getElementById('pr-f-q').value);
+  return _prLista.filter(p=>{const e=estPrest(p);
+    if(fe==='hist'?!['terminado','devuelto'].includes(e):fe&&e!==fe)return false;
+    if(fr&&p.recurso!==fr)return false;
+    if(q&&!normTxt(nombrePrest(p)+' '+(p.conductores?.cedula||'')).includes(q))return false;
+    return true;});
+}
+function pintarPrestamos(){
+  const tb=document.getElementById('pr-body');const l=prestamosFiltrados();const esG=USER_ROL==='gerente';
+  document.getElementById('pr-count').textContent=`${l.length} préstamo(s)`;
+  if(!l.length){tb.innerHTML=`<tr><td colspan="8" class="empty">${_prLista.length?'Ningún préstamo con estos filtros':'Aún no hay préstamos registrados'}</td></tr>`;return;}
+  tb.innerHTML=l.map(p=>{const e=estPrest(p),[bc,bt]=EST_PR[e];
+    const dias=e==='vigente'?diasEntre(p.fecha_inicio,hoy())+1:null;
+    return`<tr>
+      <td><b>${p.recurso==='vehiculo'?'🚚':'👤'} ${esc(nombrePrest(p))}</b>${p.recurso==='conductor'&&p.conductores?.cedula?`<div style="font-size:11px;color:var(--text3)">CC ${esc(p.conductores.cedula)}</div>`:''}${p.grupo?'<div style="font-size:10px;color:var(--text3)">Préstamo conjunto</div>':''}</td>
+      <td style="font-size:12px;white-space:nowrap">${esc(rNombre(p.regional_origen))} <b>→</b> ${esc(rNombre(p.regional_destino))}</td>
+      <td><span class="badge ${p.modalidad==='refuerzo'?'b-amber':'b-blue'}">${p.modalidad==='refuerzo'?'Refuerzo':'Cubrir faltante'}</span></td>
+      <td style="font-size:12px;white-space:nowrap">${fmtF(p.fecha_inicio)}</td>
+      <td style="font-size:12px;white-space:nowrap">${p.fecha_fin?fmtF(p.fecha_fin):'<span style="color:var(--text3)">Sin fecha</span>'}</td>
+      <td><span class="badge ${bc}">${bt}</span>${dias?`<div style="font-size:10px;color:var(--text3)">Día ${dias}</div>`:''}${p.devuelto_en?`<div style="font-size:10px;color:var(--text3)">${new Date(p.devuelto_en).toLocaleDateString('es-CO')}</div>`:''}</td>
+      <td style="font-size:12px;max-width:220px">${esc(p.motivo||'')}<div style="font-size:10px;color:var(--text3)">${esc(p.creado_por||'')}</div></td>
+      <td style="white-space:nowrap">${esG&&e==='vigente'?`<button class="btn btn-sm" onclick="devolverPrestamo('${p.id}')">↩ Devolver</button> <button class="btn btn-sm" onclick="cambiarFinPrestamo('${p.id}')" title="Cambiar fecha fin">📅</button>`:''}${esG&&e==='programado'?`<button class="btn btn-sm" onclick="cambiarFinPrestamo('${p.id}')" title="Cambiar fecha fin">📅</button> <button class="btn btn-sm btn-red" onclick="anularPrestamo('${p.id}')">Anular</button>`:''}</td>
+    </tr>`;}).join('');
+}
+async function prepFormPrestamo(inicial){
+  const ori=document.getElementById('pr-origen'),des=document.getElementById('pr-destino');
+  if(!ori.options.length){
+    ori.add(new Option('Elige…',''));des.add(new Option('Elige…',''));
+    regionales.forEach(r=>{ori.add(new Option(r.nombre,r.id));des.add(new Option(r.nombre,r.id));});
+    document.getElementById('pr-desde').value=hoy();
+  }
+  const rec=document.getElementById('pr-recurso').value;
+  document.getElementById('pr-cond-f').style.display=rec==='vehiculo'?'none':'';
+  document.getElementById('pr-vh-f').style.display=rec==='conductor'?'none':'';
+  if(inicial)return;
+  const reg=ori.value;
+  [...des.options].forEach(o=>o.disabled=!!o.value&&o.value===reg);
+  if(des.value===reg)des.value='';
+  const sc=document.getElementById('pr-cond'),sv=document.getElementById('pr-vh');
+  if(!reg){sc.innerHTML=sv.innerHTML='<option value="">Elige la regional que presta</option>';return;}
+  sc.innerHTML=sv.innerHTML='<option value="">Cargando…</option>';
+  const[rc,rv]=await Promise.all([
+    db.from('conductores').select('id,nombre,cedula').eq('regional_id',reg).eq('activo',true).order('nombre'),
+    db.from('vehiculos').select('id,placa,figura,estado').eq('regional_id',reg).eq('activo',true).neq('tipo','remolque').or('es_tercero.is.null,es_tercero.eq.false').order('placa')]);
+  await cargarPrestamos(true);
+  sc.innerHTML='<option value="">Elige el conductor</option>'+(rc.data||[]).map(c=>{const p=prestCond(c.id);
+    return`<option value="${c.id}"${p?' disabled':''}>${esc(c.nombre)}${c.cedula?' · '+esc(c.cedula):''}${p?' (ya prestado)':''}</option>`;}).join('');
+  sv.innerHTML='<option value="">Elige el vehículo</option>'+(rv.data||[]).map(v=>{const p=prestVh(v.id);
+    return`<option value="${v.id}"${p?' disabled':''}>${esc(v.placa)} · ${v.figura==='titular'?'Titular':'Backup'}${v.estado&&v.estado!=='disponible'?' · '+esc(v.estado):''}${p?' (ya prestado)':''}</option>`;}).join('');
+}
+async function guardarPrestamo(){
+  if(USER_ROL!=='gerente'){toast('Solo Coordinación nacional registra préstamos',true);return;}
+  const rec=document.getElementById('pr-recurso').value,ori=document.getElementById('pr-origen').value,des=document.getElementById('pr-destino').value;
+  const cond=document.getElementById('pr-cond').value,vh=document.getElementById('pr-vh').value;
+  const desde=document.getElementById('pr-desde').value,hasta=document.getElementById('pr-hasta').value||null;
+  const mod=document.querySelector('input[name="pr-mod"]:checked')?.value||'cubrir',motivo=document.getElementById('pr-motivo').value.trim()||null;
+  if(!ori||!des){toast('Elige la regional que presta y la que recibe',true);return;}
+  if(ori===des){toast('La regional que recibe debe ser distinta',true);return;}
+  if(rec!=='vehiculo'&&!cond){toast('Elige el conductor',true);return;}
+  if(rec!=='conductor'&&!vh){toast('Elige el vehículo',true);return;}
+  if(!desde){toast('Indica desde cuándo',true);return;}
+  if(hasta&&hasta<desde){toast('La fecha "Hasta" es anterior a "Desde"',true);return;}
+  const grupo=rec==='ambos'?crypto.randomUUID():null;
+  const base={regional_origen:ori,regional_destino:des,modalidad:mod,fecha_inicio:desde,fecha_fin:hasta,motivo,grupo,creado_por:USER_EMAIL};
+  const filas=[];
+  if(rec!=='vehiculo')filas.push({...base,recurso:'conductor',conductor_id:cond});
+  if(rec!=='conductor')filas.push({...base,recurso:'vehiculo',vehiculo_id:vh});
+  const btn=document.getElementById('pr-btn');btn.disabled=true;
+  try{
+    const{error}=await db.from('prestamos_regionales').insert(filas);   // los dos juntos o ninguno
+    if(error)throw error;
+    toast('Préstamo registrado ✓');
+    ['pr-hasta','pr-motivo'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('pr-cond').value='';document.getElementById('pr-vh').value='';
+    await cargarPaginaPrestamos();await prepFormPrestamo();refrescarTrasPrestamo();
+  }catch(e){toast('No se pudo registrar: '+e.message,true);}
+  finally{btn.disabled=false;}
+}
+async function devolverPrestamo(id){
+  const p=_prLista.find(x=>x.id===id);if(!p)return;
+  const otros=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&x.id!==id&&estPrest(x)==='vigente'):[];
+  if(!confirm(`¿Devolver ${nombrePrest(p)} a ${rNombre(p.regional_origen)}? Deja de contar en ${rNombre(p.regional_destino)} desde ya.${otros.length?`\n\nTambién se devuelve: ${otros.map(nombrePrest).join(', ')} (préstamo conjunto).`:''}`))return;
+  const ids=[id,...otros.map(x=>x.id)];
+  const{error}=await db.from('prestamos_regionales').update({devuelto_en:new Date().toISOString(),devuelto_por:USER_EMAIL,fecha_fin:hoy()}).in('id',ids);
+  if(error){toast('Error: '+error.message,true);return;}
+  toast('Préstamo devuelto ✓');await cargarPaginaPrestamos();refrescarTrasPrestamo();
+}
+async function cambiarFinPrestamo(id){
+  const p=_prLista.find(x=>x.id===id);if(!p)return;
+  const v=prompt(`Nueva fecha fin para ${nombrePrest(p)} (AAAA-MM-DD). Déjalo vacío para quitar la fecha fin.`,p.fecha_fin||'');
+  if(v===null)return;
+  const f=v.trim()||null;
+  if(f&&!/^\d{4}-\d{2}-\d{2}$/.test(f)){toast('Escribe la fecha como AAAA-MM-DD',true);return;}
+  if(f&&f<p.fecha_inicio){toast('La fecha fin no puede ser anterior al inicio',true);return;}
+  const ids=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&!x.devuelto_en).map(x=>x.id):[id];
+  const{error}=await db.from('prestamos_regionales').update({fecha_fin:f}).in('id',ids);
+  if(error){toast('Error: '+error.message,true);return;}
+  toast('Fecha actualizada ✓');await cargarPaginaPrestamos();refrescarTrasPrestamo();
+}
+async function anularPrestamo(id){
+  const p=_prLista.find(x=>x.id===id);if(!p)return;
+  if(!confirm(`¿Anular el préstamo programado de ${nombrePrest(p)}? Se borra porque aún no ha empezado.`))return;
+  const ids=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&estPrest(x)==='programado').map(x=>x.id):[id];
+  const{error}=await db.from('prestamos_regionales').delete().in('id',ids);
+  if(error){toast('Error: '+error.message,true);return;}
+  toast('Préstamo anulado');await cargarPaginaPrestamos();refrescarTrasPrestamo();
+}
+function refrescarTrasPrestamo(){_prestAt=0;cargarPrestamos(true).then(()=>{cargarKPIs();cargarClDash();});}
+function exportarPrestamos(){
+  const l=prestamosFiltrados();if(!l.length){toast('No hay préstamos para exportar',true);return;}
+  const filas=l.map(p=>({'Qué':p.recurso==='vehiculo'?'Vehículo':'Conductor','Nombre / placa':nombrePrest(p),'Cédula':p.conductores?.cedula||'',
+    'Regional que presta':rNombre(p.regional_origen),'Regional que recibe':rNombre(p.regional_destino),'Tipo':p.modalidad==='refuerzo'?'Refuerzo':'Cubrir faltante',
+    'Desde':p.fecha_inicio,'Hasta':p.fecha_fin||'','Estado':EST_PR[estPrest(p)][1],
+    'Días':diasEntre(p.fecha_inicio,(p.devuelto_en?p.devuelto_en.slice(0,10):null)||(p.fecha_fin&&p.fecha_fin<hoy()?p.fecha_fin:hoy()))+1,
+    'Motivo':p.motivo||'','Registró':p.creado_por||'','Devuelto':p.devuelto_en?new Date(p.devuelto_en).toLocaleString('es-CO'):'','Devolvió':p.devuelto_por||''}));
+  const wb=XLSX.utils.book_new();const ws=XLSX.utils.json_to_sheet(filas);ws['!cols']=Object.keys(filas[0]).map(k=>({wch:Math.max(10,k.length+2)}));
+  ws['!cols'][1]={wch:32};ws['!cols'][10]={wch:40};
+  XLSX.utils.book_append_sheet(wb,ws,'Préstamos');XLSX.writeFile(wb,`Prestamos_regionales_${hoy()}.xlsx`);
+}
 
 // ── Init ──
 async function init(){
@@ -2509,6 +2774,7 @@ async function cargarDashboard(){
   document.getElementById('fuera-dash').innerHTML='<tr><td colspan="9" class="loading"><div class="spinner"></div></td></tr>';
   document.getElementById('cl-dash').innerHTML='<div class="loading"><div class="spinner"></div></div>';
   document.getElementById('al-dash').innerHTML='<div class="loading"><div class="spinner"></div></div>';
+  await cargarPrestamos();   // préstamos vigentes entre regionales (cambian lo que cuenta en cada regional)
   // Cargar todo en paralelo
   await Promise.all([cargarKPIs(),cargarClDash(),cargarAlDash(),cargarFueraDash()]);
 }
@@ -2517,12 +2783,15 @@ async function cargarDashboard(){
 async function cargarKPIs(){
   try{
     // Traer TODOS los vehículos activos incluyendo remolques para detectar bitrains
-    let qv=db.from('vehiculos').select('id,estado,figura,regional_id,tipo,camion_asociado_id,es_tercero').eq('activo',true);
-    if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
+    let qv=db.from('vehiculos').select('id,placa,estado,figura,regional_id,tipo,camion_asociado_id,es_tercero').eq('activo',true);
+    qv=qRegVh(qv,REGIONAL_ID,'regional_id','id');   // incluye los prestados desde/hacia la regional
     const{data:allVhs,error}=await qv;if(error)throw error;
+    const vhsById=new Map((allVhs||[]).map(v=>[v.id,v]));
+    _vhsByIdKPI=vhsById;
 
     const remolques=(allVhs||[]).filter(v=>v.tipo==='remolque');
-    const noRemolques=(allVhs||[]).filter(v=>v.tipo!=='remolque');
+    // Vehículos que operan hoy en la regional: sin los prestados a otras, con los recibidos en préstamo
+    const noRemolques=(allVhs||[]).filter(v=>v.tipo!=='remolque'&&(!REGIONAL_ID||regEfVh(v)===REGIONAL_ID));
 
     // Mapa: camion_id -> remolque asociado (para detectar bitrains)
     const remMap=new Map();
@@ -2544,7 +2813,7 @@ async function cargarKPIs(){
     // Contar solo TITULARES PROPIOS para el cupo base (terceros y backups no cuentan aquí)
     let titOp=0,titFuera=0;
     noRemolques.forEach(v=>{
-      if(v.figura!=='titular')return;
+      if(!cuentaTitularVh(v))return;   // un vehículo recibido en préstamo cuenta como titular
       if(v.es_tercero)return; // terceros se cuentan aparte en tcAct
       const rem=remMap.get(v.id);
       const remolqueFuera=rem && rem.estado!=='disponible';
@@ -2556,9 +2825,11 @@ async function cargarKPIs(){
     const bkAct=reempSet.size;
 
     // Cupo = titulares requeridos (configurable por regional)
-    const cupoTotal=REGIONAL_ID
-      ?(regionales.find(r=>r.id===REGIONAL_ID)?.cupo_requerido||0)
-      :regionales.reduce((s,r)=>s+(r.cupo_requerido||0),0);
+    // Préstamos: la regional que presta saca el vehículo de su meta; la que recibe la sube si es refuerzo
+    const regsK=REGIONAL_ID?regionales.filter(r=>r.id===REGIONAL_ID):regionales;
+    const cupoBase=regsK.reduce((s,r)=>s+(r.cupo_requerido||0),0);
+    const ajP=regsK.map(r=>ajusteCupoVh(r.id,vhsById)).reduce((a,x)=>({sale:a.sale+x.sale,entraRef:a.entraRef+x.entraRef}),{sale:0,entraRef:0});
+    const cupoTotal=Math.max(0,cupoBase+(REGIONAL_ID?ajP.entraRef-ajP.sale:ajP.entraRef-ajP.sale));
 
     const operativos=titOp+bkAct+tcAct;
     const pct=cupoTotal?Math.min(100,Math.round(operativos*100/cupoTotal)):0;
@@ -2569,7 +2840,7 @@ async function cargarKPIs(){
     document.getElementById('k-pct').style.color=color;
     document.getElementById('k-sub').textContent=REGIONAL_ID?rNombre(REGIONAL_ID):'Todas las regionales';
     document.getElementById('k-op').textContent=operativos;
-    document.getElementById('k-cupo-sub').textContent='de '+cupoTotal+' titulares requeridos';
+    document.getElementById('k-cupo-sub').textContent='de '+cupoTotal+' requeridos'+textoAjusteCupo(cupoBase,ajP,REGIONAL_ID);
     document.getElementById('k-fuera').textContent=titFuera;
     document.getElementById('k-sin-reem').textContent=sinReem;
     document.getElementById('k-bk').textContent=bkAct+tcAct;
@@ -2588,10 +2859,10 @@ async function cargarDispRegionales(noRemolques,remMap,reempSet,terc){
   const regsShow=REGIONAL_ID?regionales.filter(r=>r.id===REGIONAL_ID):regionales;
   el.innerHTML='<div class="card-hdr" style="margin-bottom:12px"><span class="card-title">Disponibilidad por regional</span></div>'+
   regsShow.map(r=>{
-    const vhsR=noRemolques.filter(v=>v.regional_id===r.id);
+    const vhsR=noRemolques.filter(v=>regEfVh(v)===r.id);
     let titOp=0,titFuera=0;
     vhsR.forEach(v=>{
-      if(v.figura!=='titular')return;
+      if(!cuentaTitularVh(v))return;
       if(v.es_tercero)return; // terceros cuentan aparte
       const rem=remMap.get(v.id);
       const remFuera=rem && rem.estado!=='disponible';
@@ -2601,14 +2872,16 @@ async function cargarDispRegionales(noRemolques,remMap,reempSet,terc){
     const bkR=[...reempSet].filter(id=>vhsR.find(v=>v.id===id)).length;
     const tcR=(terc||[]).filter(t=>t.regional_id===r.id).length;
     const op=titOp+bkR+tcR;
-    const cupo=r.cupo_requerido||0;
+    const ajR=ajusteCupoVh(r.id,_vhsByIdKPI);
+    const cupo=Math.max(0,(r.cupo_requerido||0)+ajR.entraRef-ajR.sale);
+    const prIn=_prest.filter(p=>p.recurso==='vehiculo'&&p.regional_destino===r.id).length,prOut=_prest.filter(p=>p.recurso==='vehiculo'&&p.regional_origen===r.id).length;
     const pct=cupo?Math.min(100,Math.round(op*100/cupo)):0;
     const color=pct>=100?'var(--green)':pct>=85?'var(--amber)':'var(--red)';
     const bitrains=vhsR.filter(v=>v.figura==='titular' && remMap.has(v.id)).length;
     return`<div style="display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:0.5px solid var(--border)">
       <span style="font-size:13px;font-weight:500;width:160px;flex-shrink:0">${esc(r.nombre)}</span>
       <div style="flex:1"><div class="prog-bar"><div class="prog-fill" style="width:${pct}%;background:${color}"></div></div>
-      <div style="font-size:11px;color:var(--text2);margin-top:3px">${op}/${cupo} operativos • ${titFuera} fuera • ${bkR} respaldo(s) • ${tcR} tercero(s)${bitrains?' • '+bitrains+' bitrain(s)':''}</div></div>
+      <div style="font-size:11px;color:var(--text2);margin-top:3px">${op}/${cupo} operativos • ${titFuera} fuera • ${bkR} respaldo(s) • ${tcR} tercero(s)${bitrains?' • '+bitrains+' bitrain(s)':''}${prIn?` • <span class="pr-tag">${prIn} recibido(s) en préstamo</span>`:''}${prOut?` • <span class="pr-tag out">${prOut} prestado(s) a otras</span>`:''}${cupo!==(r.cupo_requerido||0)?` • meta ${r.cupo_requerido||0}${cupo>(r.cupo_requerido||0)?' + '+(cupo-(r.cupo_requerido||0)):' − '+((r.cupo_requerido||0)-cupo)}`:''}</div></div>
       <span style="font-size:18px;font-weight:700;color:${color};width:50px;text-align:right">${pct}%</span>
       ${op<cupo?`<span class="badge b-red">-${cupo-op}</span>`:'<span class="badge b-green">✓</span>'}
       <button class="btn btn-sm" onclick="abrirCupo('${r.id}','${escJs(r.nombre)}',${r.cupo_requerido||0})" title="Editar cupo">✏️</button>
@@ -2628,9 +2901,11 @@ async function cargarClDash(){
   try{
     // Mismo criterio que "Sin checklist hoy" de la página Checklists: vehículos activos (sin remolques)
     // de la regional que se está viendo, que aún no tienen checklist hoy
-    let qv=db.from('vehiculos').select('id,placa,figura').eq('activo',true).neq('tipo','remolque').order('placa');
-    if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
-    const{data:vhs}=await qv;
+    await cargarPrestamos();
+    let qv=db.from('vehiculos').select('id,placa,figura,regional_id').eq('activo',true).neq('tipo','remolque').order('placa');
+    qv=qRegVh(qv,REGIONAL_ID,'regional_id','id');
+    const{data:vhs0}=await qv;
+    const vhs=(vhs0||[]).filter(v=>!REGIONAL_ID||regEfVh(v)===REGIONAL_ID);   // el prestado lo reporta la regional donde está
     let qc=db.from('checklists').select('vehiculo_id,tiene_fallas').eq('fecha',hoy());
     if(REGIONAL_ID)qc=qc.eq('regional_id',REGIONAL_ID);
     const{data:cls}=await qc;
@@ -2643,7 +2918,7 @@ async function cargarClDash(){
     const orden=[...(vhs||[])].sort((a,b)=>(clMap.has(a.id)?1:0)-(clMap.has(b.id)?1:0)); // pendientes primero
     el.innerHTML=orden.slice(0,8).map(v=>{
       const c=clMap.get(v.id);
-      return`<div class="row-item"><span class="plate">${esc(v.placa)}</span><span style="flex:1"></span>${c?(c.tiene_fallas?'<span class="badge b-red">Fallas</span>':'<span class="badge b-green">OK</span>'):'<span class="badge b-gray">Pendiente</span>'}</div>`;
+      return`<div class="row-item"><span class="plate">${esc(v.placa)}</span>${etqVh(v)}<span style="flex:1"></span>${c?(c.tiene_fallas?'<span class="badge b-red">Fallas</span>':'<span class="badge b-green">OK</span>'):'<span class="badge b-gray">Pendiente</span>'}</div>`;
     }).join('')+(total>8?`<div style="padding:8px;font-size:12px;color:var(--text2);text-align:center">+${total-8} más</div>`:'');
   }catch(e){el.innerHTML='<div class="empty">Error</div>';}
 }
@@ -2654,6 +2929,7 @@ async function cargarChecklists(){
   const sinLista=document.getElementById('sin-cl-lista');
   const fecha=document.getElementById('cl-fecha-filtro').value||hoy();
   try{
+    await cargarPrestamos();
     let qc=db.from('checklists').select('*,vehiculos(placa,tipo)').eq('fecha',fecha).order('created_at',{ascending:false});
     if(REGIONAL_ID)qc=qc.eq('regional_id',REGIONAL_ID);
     const{data:cls,error}=await qc;if(error)throw error;
@@ -2663,7 +2939,7 @@ async function cargarChecklists(){
       tb.innerHTML=cls.map(c=>{
         const fallas=Object.keys(LABELS_CL).filter(k=>c[k]===false);
         return`<tr>
-          <td style="font-weight:600">${esc(c.vehiculos?.placa||'—')}</td>
+          <td style="font-weight:600">${esc(c.vehiculos?.placa||'—')} ${c.vehiculo_id?etqVh(c.vehiculo_id):''}</td>
           <td>${esc(c.conductor_nombre||'—')}</td>
           <td>${fmtT(c.created_at)}</td>
           <td>${c.km_inicio?c.km_inicio.toLocaleString('es-CO')+' km':'—'}</td>
@@ -2674,15 +2950,16 @@ async function cargarChecklists(){
         </tr>`;
       }).join('');
     }
-    // Vehículos sin checklist
-    let qv=db.from('vehiculos').select('id,placa,figura').eq('activo',true).neq('tipo','remolque');
-    if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
-    const{data:vhs}=await qv;
+    // Vehículos sin checklist (el prestado lo debe hacer la regional donde está, no la dueña)
+    let qv=db.from('vehiculos').select('id,placa,figura,regional_id').eq('activo',true).neq('tipo','remolque');
+    qv=qRegVh(qv,REGIONAL_ID,'regional_id','id');
+    const{data:vhs0}=await qv;
+    const vhs=(vhs0||[]).filter(v=>!REGIONAL_ID||regEfVh(v)===REGIONAL_ID);
     const conCl=new Set((cls||[]).map(c=>c.vehiculo_id));
     const sinCl=(vhs||[]).filter(v=>!conCl.has(v.id));
     document.getElementById('badge-sin-cl').textContent=sinCl.length;
     if(fecha===hoy())pintarBadgeClNav(sinCl.length);
-    sinLista.innerHTML=sinCl.length?sinCl.map(v=>`<div class="row-item"><span class="plate">${esc(v.placa)}</span>${bFig(v.figura)}</div>`).join(''):'<div class="empty">Todos enviaron su checklist ✓</div>';
+    sinLista.innerHTML=sinCl.length?sinCl.map(v=>`<div class="row-item"><span class="plate">${esc(v.placa)}</span>${etqVh(v)}${bFig(v.figura)}</div>`).join(''):'<div class="empty">Todos enviaron su checklist ✓</div>';
   }catch(e){tb.innerHTML=`<tr><td colspan="8" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
 }
 
@@ -2712,7 +2989,7 @@ async function cargarAlDash(){
   try{
     // Alertas de mantenimiento
     let q=db.from('alertas').select('id,tipo_alerta,fecha_limite,km_limite,anticipacion_dias,anticipacion_km,vehiculos(placa,km_actuales),tipos_mantenimiento(nombre)').not('estado','eq','resuelta');
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+    q=qRegVh(q);
     const{data:als}=await q;
     const urg=(als||[]).filter(a=>['venc','prox','prox_km'].includes(urgA(a)));
 
@@ -2828,6 +3105,7 @@ async function cargarDispDetalle(){
   const el=document.getElementById('disp-detalle');
   el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
   try{
+    await cargarPrestamos();
     const{data:vhs}=await db.from('vehiculos').select('id,placa,tipo,figura,estado,regional_id,camion_asociado_id').eq('activo',true).order('placa');
     const remolques=(vhs||[]).filter(v=>v.tipo==='remolque');
     const noRemolques=(vhs||[]).filter(v=>v.tipo!=='remolque');
@@ -2842,11 +3120,12 @@ async function cargarDispDetalle(){
     const regsShow=REGIONAL_ID?regionales.filter(r=>r.id===REGIONAL_ID):regionales;
 
     el.innerHTML=regsShow.map(r=>{
-      const vhsR=noRemolques.filter(v=>v.regional_id===r.id);
+      const vhsR=noRemolques.filter(v=>regEfVh(v)===r.id);
+      const prestadosOut=noRemolques.filter(v=>v.regional_id===r.id&&regEfVh(v)!==r.id);
       const tcR=(terc||[]).filter(t=>t.regional_id===r.id);
       let titOp=0,titFuera=0;
       vhsR.forEach(v=>{
-        if(v.figura!=='titular')return;
+        if(!cuentaTitularVh(v))return;
         const rem=remMap.get(v.id);
         const remFuera=rem && rem.estado!=='disponible';
         if(v.estado!=='disponible' || remFuera){titFuera++;}
@@ -2854,7 +3133,8 @@ async function cargarDispDetalle(){
       });
       const bkR=vhsR.filter(v=>reempSet.has(v.id)).length;
       const op=titOp+bkR+tcR.length;
-      const cupo=r.cupo_requerido||0;
+      const ajR=ajusteCupoVh(r.id,new Map(noRemolques.map(v=>[v.id,v])));
+      const cupo=Math.max(0,(r.cupo_requerido||0)+ajR.entraRef-ajR.sale);
       const pct=cupo?Math.min(100,Math.round(op*100/cupo)):0;
       const color=pct>=100?'var(--green)':pct>=85?'var(--amber)':'var(--red)';
 
@@ -2871,17 +3151,19 @@ async function cargarDispDetalle(){
 '';
           situacion=`<span class="badge b-red">${bEst(v.estado)}${remInfo}</span>`;
         }
-        else if(v.figura==='titular')situacion='<span class="badge b-green">Operando</span>'+(rem?'<span class="badge b-blue" style="margin-left:4px">Bitrain</span>':'');
+        else if(cuentaTitularVh(v))situacion='<span class="badge b-green">Operando</span>'+(rem?'<span class="badge b-blue" style="margin-left:4px">Bitrain</span>':'');
         else if(esReemplazo)situacion=`<span class="badge b-amber">Reemplaza: ${titReemPlaca||'—'}</span>`;
         else situacion='<span class="badge b-gray">En espera</span>';
-        return`<tr><td style="font-weight:600">${esc(v.placa)}</td><td>${bFig(v.figura)}</td><td>${bEst(v.estado)}</td><td>${situacion}</td></tr>`;
-      }).join('');
+        return`<tr><td style="font-weight:600">${esc(v.placa)} ${etqVh(v,r.id)}</td><td>${bFig(v.figura)}</td><td>${bEst(v.estado)}</td><td>${situacion}</td></tr>`;
+      }).join('')
+      // Los prestados a otras regionales se muestran, pero no cuentan aquí
+      +prestadosOut.map(v=>`<tr style="opacity:.75"><td style="font-weight:600">${esc(v.placa)}</td><td>${bFig(v.figura)}</td><td>${bEst(v.estado)}</td><td>${etqVh(v,r.id)} <span style="font-size:11px;color:var(--text3)">No cuenta aquí</span></td></tr>`).join('');
 
       const tcRows=tcR.map(t=>`<tr><td style="font-weight:600">${esc(t.placa)}</td><td>${bFig(t.figura||'titular',true)}</td><td><span class="badge b-green">Operando</span></td><td><span class="badge b-blue">Tercero ${esc(t.empresa_tercero||'')}</span></td></tr>`).join('');
 
       return`<div class="card">
         <div class="card-hdr">
-          <div><div class="card-title">${esc(r.nombre)}</div><div style="font-size:12px;color:var(--text2);margin-top:2px">${op}/${cupo} operativos • ${titFuera} fuera de servicio</div></div>
+          <div><div class="card-title">${esc(r.nombre)}</div><div style="font-size:12px;color:var(--text2);margin-top:2px">${op}/${cupo} operativos • ${titFuera} fuera de servicio${textoAjusteCupo(r.cupo_requerido||0,ajR)}</div></div>
           <span style="font-size:22px;font-weight:700;color:${color}">${pct}%</span>
         </div>
         <div class="tbl-wrap"><table><thead><tr><th>Placa</th><th>Figura</th><th>Estado</th><th>Situación</th></tr></thead>
@@ -2910,8 +3192,9 @@ async function cargarCriticidad(){
   tb.innerHTML='<tr><td colspan="9" class="loading"><div class="spinner"></div></td></tr>';
   try{
     const filtro=document.getElementById('crit-filtro').value;
+    await cargarPrestamos();
     const consulta=cols=>{let q=db.from('criticidad_vehiculo').select(cols).order('fecha',{ascending:false});
-      if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);return q;};
+      return qRegVh(q);};
     const base='id,fecha,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,criticidad,observaciones,fuente,vehiculo_id,regional_id,vehiculos(placa,tipo,figura)';
     let{data,error}=await consulta(base+',items_falla');
     if(error&&/items_falla/.test(error.message||''))({data,error}=await consulta(base));   // aún no se ejecuta criticidad_ajuste.sql
@@ -2934,7 +3217,7 @@ async function cargarCriticidad(){
     if(ultimos.length&&!lista.length){tb.innerHTML='<tr><td colspan="10" class="empty">Ningún vehículo está hoy en ese nivel</td></tr>';return;}
     ordenarCriticidad(lista);
     tb.innerHTML=lista.map(r=>`<tr>
-      <td style="font-weight:600">${esc(r.vehiculos?.placa||'—')}</td>
+      <td style="font-weight:600">${esc(r.vehiculos?.placa||'—')} ${etqVh(r.vehiculo_id)}</td>
       <td style="font-size:12px">${esc(rNombre(r.regional_id))}</td>
       <td style="text-align:center">${bPuntaje(r.puntaje_chasis)}</td>
       <td style="text-align:center">${bPuntaje(r.puntaje_furgon)}</td>
@@ -3025,10 +3308,11 @@ async function cargarAlertas(){
   const tb=document.getElementById('alertas-body');
   try{
     let q=db.from('alertas')
-      .select('id,tipo_alerta,origen,item_checklist,descripcion,fecha_limite,km_limite,anticipacion_dias,anticipacion_km,prioridad,fecha_reporte,regional_id,vehiculos(placa,tipo,km_actuales),tipos_mantenimiento(nombre)')
+      .select('id,vehiculo_id,tipo_alerta,origen,item_checklist,descripcion,fecha_limite,km_limite,anticipacion_dias,anticipacion_km,prioridad,fecha_reporte,regional_id,vehiculos(placa,tipo,km_actuales),tipos_mantenimiento(nombre)')
       .not('estado','eq','resuelta')
       .order('fecha_reporte',{ascending:false});
-    if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
+    await cargarPrestamos();
+    q=qRegVh(q);   // también los vehículos prestados desde/hacia la regional
     const{data,error}=await q;if(error)throw error;
     document.getElementById('badge-al-page').textContent=(data||[]).length;
     _alData=data||[];
@@ -3087,7 +3371,7 @@ function pintarAlertas(){
         const priorColor=a.prioridad==='alta'?'b-red':a.prioridad==='media'?'b-amber':'b-gray';
         const fecha=a.fecha_reporte?new Date(a.fecha_reporte).toLocaleString('es-CO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
         return`<tr>
-          <td style="font-weight:600">${esc(a.vehiculos?.placa||'—')}</td>
+          <td style="font-weight:600">${esc(a.vehiculos?.placa||'—')} ${a.vehiculo_id?etqVh(a.vehiculo_id):''}</td>
           <td style="font-size:12px">${esc(rNombre(a.regional_id))}</td>
           <td>${esc(ITEM_LABEL_AL[a.item_checklist]||a.item_checklist||'—')}</td>
           <td style="font-size:12px;color:var(--text2)">${esc(a.descripcion||'—')}</td>
@@ -3110,7 +3394,7 @@ function pintarAlertas(){
         const u=urgA(a);
         const v=a.tipo_alerta==='por_fecha'?fmtF(a.fecha_limite):(a.km_limite?a.km_limite.toLocaleString('es-CO')+' km':'—');
         return`<tr>
-          <td style="font-weight:600">${esc(a.vehiculos?.placa||'—')}</td>
+          <td style="font-weight:600">${esc(a.vehiculos?.placa||'—')} ${a.vehiculo_id?etqVh(a.vehiculo_id):''}</td>
           <td style="font-size:12px">${esc(rNombre(a.regional_id))}</td>
           <td>${esc(a.tipos_mantenimiento?.nombre||'—')}</td>
           <td style="font-size:12px;color:var(--text2)">${v}</td>
@@ -3263,6 +3547,7 @@ async function cargarFlota(){
   const tb=document.getElementById('fl-body');
   tb.innerHTML='<tr><td colspan="7" class="loading"><div class="spinner"></div></td></tr>';
   try{
+    await cargarPrestamos();
     const rF=document.getElementById('fl-reg').value;
     const tF=document.getElementById('fl-tipo').value;
     const fF=document.getElementById('fl-fig').value;
@@ -3276,7 +3561,7 @@ async function cargarFlota(){
     document.getElementById('fl-count').textContent=`${(data||[]).length} vehículos`;
     if(!data?.length){tb.innerHTML='<tr><td colspan="7" class="empty">Sin vehículos</td></tr>';return;}
     tb.innerHTML=(data||[]).map(v=>`<tr style="${v.es_tercero?'background:rgba(21,101,192,0.04)':''}">
-      <td style="font-weight:600">${esc(v.placa)}${v.es_tercero?`<br><span style="font-size:10px;color:var(--blue)">${esc(v.empresa_tercero||'Tercero')}</span>`:''}      </td>
+      <td style="font-weight:600">${esc(v.placa)} ${etqVh(v,document.getElementById('fl-reg').value||REGIONAL_ID)}${v.es_tercero?`<br><span style="font-size:10px;color:var(--blue)">${esc(v.empresa_tercero||'Tercero')}</span>`:''}      </td>
       <td>${bTipo(v.tipo)}</td>
       <td>${esc(rNombre(v.regional_id))}</td>
       <td>${bFig(v.figura,v.es_tercero)}</td>
@@ -3856,7 +4141,7 @@ async function cargarUrgentesCrit(ultimos){
   const A=alta.map(info).sort(ord),M=ma.map(info).sort(ord);
   const tarjeta=(x,cls)=>{const placa=x.r.placa||x.r.vehiculos?.placa||'—';
     return`<div class="urg-item ${cls}">
-      <div class="urg-hdr"><b>${esc(placa)}</b>
+      <div class="urg-hdr"><b>${esc(placa)}</b>${etqVh(x.r.vehiculo_id)}
         <span class="urg-meta">${!REGIONAL_ID?esc(x.r.regional||rNombre(x.r.regional_id))+' · ':''}${x.dias?`${x.r.criticidad==='ALTA'?'En ALTA':'Así'} hace ${x.dias} día${x.dias===1?'':'s'}`:'Desde hoy'} · ${x.items.length} falla${x.items.length===1?'':'s'}${x.crit?` (${x.crit} crítica${x.crit===1?'':'s'})`:''}</span>
         <button class="btn btn-sm" onclick="irAlertasPlaca('${escJs(placa)}')">Alertas</button>
         <button class="btn btn-sm" onclick="switchCritTab('detalle');setTimeout(()=>verHistCrit('${x.r.vehiculo_id}','${escJs(placa)}'),400)">Historial</button></div>
@@ -3922,7 +4207,8 @@ async function cargarResumenCriticidad(){
     // Usar la vista v_criticidad_actual que ya trae el último registro por vehículo
     let q = db.from('v_criticidad_actual')
       .select('vehiculo_id,criticidad,puntaje_chasis,puntaje_furgon,puntaje_plataforma,puntaje_refrigeracion,fecha,regional,placa,tipo');
-    if(REGIONAL_ID) q = q.eq('regional_id', REGIONAL_ID);
+    await cargarPrestamos();
+    q=qRegVh(q);   // también los vehículos prestados desde/hacia la regional
     const{data, error} = await q; if(error) throw error;
 
     // La vista ya deduplica, agregar regional_id para compatibilidad
@@ -5522,18 +5808,27 @@ async function repConductoresRegional(){
   if(rc.error)throw rc.error;
   const conds=rc.data||[],aus=ra.data||[];
   const nov=c=>aus.find(a=>a.conductor_id===c.id)||aus.find(a=>!a.conductor_id&&c.cedula&&soloDigitos(a.persona_cedula)===c.cedula);
-  const res=(rr.data||[]).filter(r=>!f.reg||r.regional_id===f.reg).map(r=>({'Regional':rNombre(r.regional_id),'Titulares':r.titulares??'','Factor':r.factor??'','Requeridos':r.requeridos??'',
+  const filasR=await ajustarPrestamosResumen((rr.data||[]).map(r=>({...r})));
+  // Préstamos de conductores que tocaron el periodo (para saber quién se prestó entre regionales)
+  let qp=db.from('prestamos_regionales').select('*,conductores(nombre,cedula)').eq('recurso','conductor').lte('fecha_inicio',f.hasta).or(`fecha_fin.is.null,fecha_fin.gte.${f.desde}`).order('fecha_inicio');
+  if(f.reg)qp=qp.or(`regional_origen.eq.${f.reg},regional_destino.eq.${f.reg}`);
+  const{data:prs}=await qp;
+  const res=filasR.filter(r=>!f.reg||r.regional_id===f.reg).map(r=>({'Regional':rNombre(r.regional_id),'Titulares':r.titulares??'','Factor':r.factor??'','Requeridos':r.requeridos??'',
     'Activos':r.en_listado?r.activos:'Sin listado','Faltan':r.requeridos&&r.en_listado?Math.max(0,r.requeridos-r.activos):'','Sobran':r.requeridos&&r.en_listado?Math.max(0,r.activos-r.requeridos):'',
-    '% cobertura':r.requeridos&&r.en_listado?pctRep(r.activos,r.requeridos):'','Operativos hoy':r.en_listado?(r.operativos_hoy??r.activos):'','No operativos hoy':r.no_operativos||0,
+    '% cobertura':r.requeridos&&r.en_listado?pctRep(r.activos,r.requeridos):'',
+    'Recibidos en préstamo hoy':r.pr_in||0,'Prestados a otras hoy':r.pr_out||0,'Meta del día (con préstamos)':r.meta_op??'',
+    'Operativos hoy':r.en_listado?(r.operativos_hoy??r.activos):'','% operativos':r.en_listado&&r.meta_op?pctRep(r.operativos_hoy??r.activos,r.meta_op):'','No operativos hoy':r.no_operativos||0,
     'Motivos':Object.entries(r.motivos||{}).map(([t,n])=>`${t}: ${n}`).join(' · '),'Directos':r.directos??'','Temporales':r.temporales??'','Vacantes abiertas':r.vacantes_abiertas||0,'Retiros del mes':r.retiros_mes||0}))
     .sort((a,b)=>a['Regional'].localeCompare(b['Regional']));
   const lista=conds.filter(c=>c.activo!==false).map(c=>{const n=nov(c);return{'Regional':rNombre(c.regional_id),'Conductor':c.nombre,'Cédula':c.cedula||'','Cargo':c.cargo||'',
     'Vinculación':(c.vinculacion||'directo')==='temporal'?'Temporal':'Directo','Empresa temporal':c.empresa_temporal||'','Fecha ingreso':c.fecha_ingreso||'',
-    'Hoy':n?'No operativo':'Operativo','Novedad':n?.tipo||'','Desde':n?.fecha_inicio||'','Hasta':n?.fecha_fin||''};});
+    'Hoy':prestCond(c.id)?`Prestado a ${rNombre(prestCond(c.id).regional_destino)}${n?' · '+n.tipo:''}`:n?'No operativo':'Operativo','Novedad':n?.tipo||'','Desde':n?.fecha_inicio||'','Hasta':n?.fecha_fin||''};});
+  const prestH=(prs||[]).map(p=>({'Conductor':p.conductores?.nombre||'','Cédula':p.conductores?.cedula||'','Regional que presta':rNombre(p.regional_origen),'Regional que recibe':rNombre(p.regional_destino),
+    'Tipo':p.modalidad==='refuerzo'?'Refuerzo':'Cubrir faltante','Desde':p.fecha_inicio,'Hasta':p.fecha_fin||'','Estado':EST_PR[estPrest(p)][1],'Motivo':p.motivo||'','Registró':p.creado_por||''}));
   const enP=x=>x&&x>=f.desde&&x<=f.hasta;
   const ret=conds.filter(c=>c.activo===false&&enP(c.fecha_retiro)).map(c=>({'Regional':rNombre(c.regional_id),'Conductor':c.nombre,'Cédula':c.cedula||'','Cargo':c.cargo||'','Fecha retiro':c.fecha_retiro,'Motivo':c.motivo_retiro||''}));
-  libroRep([['Por regional',res.length?res:[{'Nota':rr.error?'Falta ejecutar conductores_panel.sql: '+rr.error.message:'Sin datos'}]],['No operativos hoy',lista.filter(x=>x['Hoy']!=='Operativo')],['Conductores activos',lista],['Retiros del periodo',ret]],
-    `Conductores_por_regional_${f.sufijo}.xlsx`,portadaRep('Conductores por regional',f,[['Corte de "hoy"',fmtF(h)]]));
+  libroRep([['Por regional',res.length?res:[{'Nota':rr.error?'Falta ejecutar conductores_panel.sql: '+rr.error.message:'Sin datos'}]],['No operativos hoy',lista.filter(x=>x['Hoy']!=='Operativo')],['Conductores activos',lista],['Préstamos del periodo',prestH],['Retiros del periodo',ret]],
+    `Conductores_por_regional_${f.sufijo}.xlsx`,portadaRep('Conductores por regional',f,[['Corte de "hoy"',fmtF(h)],['Préstamos','La meta del día resta los prestados a otras regionales y suma los recibidos de refuerzo. Los requeridos y las vacantes no cambian.']]));
 }
 
 // ── REPORTE MANTENIMIENTO ───────────────────────────────────
@@ -6995,14 +7290,26 @@ async function importarConductores(input){
     };
     const fechasMalas=[];
     const regDefecto=document.getElementById('aud-reg').value;
-    const regPorNombre={};regionales.forEach(r=>regPorNombre[normTxt(r.nombre)]=r.id);
-    const items=[];let omitidos=0;
+    // La regional se reconoce con o sin el código: "COTA", "Cota", "R3 - Cota" o "CERETE" / "Cereté"
+    const claveReg=n=>normTxt(n).replace(/^R\s*\d+\s*[-–.]?\s*/,'').replace(/[^A-Z]/g,'');
+    const regPorNombre={};regionales.forEach(r=>{regPorNombre[claveReg(r.nombre)]=r.id;regPorNombre[normTxt(r.nombre).replace(/[^A-Z0-9]/g,'')]=r.id;});
+    const items=[];let omitidos=0;const regNoExiste={},deOtraReg={},vistos=new Map(),repetidos=[];
     for(const fila of filas){
       const nombre=String(col(fila,['NOMBRE','NOMBRES','CONDUCTOR','NOMBRECOMPLETO'])).trim();
       const cedula=soloDigitos(col(fila,['CEDULA','CC','DOCUMENTO','IDENTIFICACION','NUMERODOCUMENTO']));
       if(!nombre||!cedula){omitidos++;continue;}
       let reg=regDefecto;
-      if(verTodas()){const rn=normTxt(col(fila,['REGIONAL','SEDE']));if(rn&&regPorNombre[rn])reg=regPorNombre[rn];}
+      const regTxt=String(col(fila,['REGIONAL','SEDE'])).trim();
+      if(regTxt){
+        const rid=regPorNombre[claveReg(regTxt)]||regPorNombre[normTxt(regTxt).replace(/[^A-Z0-9]/g,'')];
+        // Una regional que no existe en el aplicativo NO se manda a la regional elegida: se avisa y se omite
+        if(!rid){regNoExiste[regTxt.toUpperCase()]=(regNoExiste[regTxt.toUpperCase()]||0)+1;continue;}
+        if(verTodas())reg=rid;
+        else if(rid!==regDefecto){deOtraReg[rNombre(rid)]=(deOtraReg[rNombre(rid)]||0)+1;continue;}
+      }
+      // Misma cédula dos veces en el archivo: se deja la primera
+      if(vistos.has(cedula)){repetidos.push(`${cedula}: ${vistos.get(cedula)} / ${nombre}`);continue;}
+      vistos.set(cedula,nombre);
       const tel=String(col(fila,['CELULAR'])||col(fila,['TELEFONO','MOVIL'])).trim()||null;
       const it={nombre,cedula,cargo:String(col(fila,['CARGO','ROL'])).trim()||'Conductor',telefono:tel,regional_id:reg};
       // Fechas de vencimiento que trae el listado (quedan registradas; solo falta subir el soporte)
@@ -7015,16 +7322,28 @@ async function importarConductores(input){
       }
       items.push(it);it._fechas=fechas;
     }
-    if(!items.length){toast('No se encontraron filas con nombre y cédula',true);return;}
+    const avisos=[];
+    if(Object.keys(regNoExiste).length)avisos.push(`Regionales que no existen en el aplicativo (no se importan): ${Object.entries(regNoExiste).map(([r,n])=>`${r} (${n})`).join(', ')}`);
+    if(Object.keys(deOtraReg).length)avisos.push(`De otras regionales (no se importan aquí): ${Object.entries(deOtraReg).map(([r,n])=>`${r} (${n})`).join(', ')}`);
+    if(repetidos.length)avisos.push(`Cédulas repetidas en el archivo (se deja la primera): ${repetidos.join(' · ')}`);
+    if(!items.length){toast('No se encontraron filas para importar',true);if(avisos.length)alert(avisos.join('\n\n'));return;}
+    const porReg={};items.forEach(i=>{const n=rNombre(i.regional_id);porReg[n]=(porReg[n]||0)+1;});
     const nFechas=items.reduce((n,i)=>n+Object.keys(i._fechas).length,0);
-    if(!confirm(`Se importarán ${items.length} conductor(es)${nFechas?` y ${nFechas} fecha(s) de vencimiento (carnet de manipulación y examen)`:''}${omitidos?`. ${omitidos} fila(s) sin nombre o cédula se omiten`:''}${fechasMalas.length?`. ${fechasMalas.length} fecha(s) no válida(s) se omiten`:''}. ¿Continuar?`))return;
+    if(!confirm(`Se importarán ${items.length} conductor(es)${nFechas?` y ${nFechas} fecha(s) de vencimiento (carnet de manipulación y examen)`:''}${omitidos?`. ${omitidos} fila(s) sin nombre o cédula se omiten`:''}${fechasMalas.length?`. ${fechasMalas.length} fecha(s) no válida(s) se omiten`:''}.\n\nPor regional: ${Object.entries(porReg).map(([r,n])=>`${r}: ${n}`).join(' · ')}${avisos.length?'\n\n'+avisos.join('\n\n'):''}\n\n¿Continuar?`))return;
     // Buscar cédulas existentes (en lotes) para actualizar en lugar de duplicar
     const existentes={};
     const ceds=[...new Set(items.map(i=>i.cedula))];
     for(let i=0;i<ceds.length;i+=100){
-      const{data}=await db.from('conductores').select('id,cedula').in('cedula',ceds.slice(i,i+100));
-      (data||[]).forEach(c=>existentes[c.cedula]=c.id);
+      const{data}=await db.from('conductores').select('id,cedula,nombre,regional_id').in('cedula',ceds.slice(i,i+100));
+      (data||[]).forEach(c=>existentes[c.cedula]=c);
     }
+    // Un conductor que ya existe en OTRA regional no se mueve con la importación (eso se hace en su ficha
+    // o con un préstamo): se deja como está y se avisa
+    const enOtraReg=items.filter(i=>existentes[i.cedula]&&existentes[i.cedula].regional_id!==i.regional_id);
+    if(enOtraReg.length&&!confirm(`${enOtraReg.length} conductor(es) del archivo ya existen en otra regional y NO se van a mover ni modificar:\n\n${enOtraReg.slice(0,15).map(i=>`${i.nombre} (CC ${i.cedula}): está en ${rNombre(existentes[i.cedula].regional_id)}, el archivo dice ${rNombre(i.regional_id)}`).join('\n')}${enOtraReg.length>15?`\n…y ${enOtraReg.length-15} más`:''}\n\n¿Continuar con los demás?`))return;
+    const saltar=new Set(enOtraReg.map(i=>i.cedula));
+    items.splice(0,items.length,...items.filter(i=>!saltar.has(i.cedula)));
+    Object.keys(existentes).forEach(k=>existentes[k]=existentes[k].id);
     let nuevos=0,actualizados=0,errores=0;
     const limpio=({_fechas,...x})=>x;
     const insertar=items.filter(i=>!existentes[i.cedula]).map(i=>({...limpio(i),activo:true}));
@@ -7032,12 +7351,13 @@ async function importarConductores(input){
       const{error}=await db.from('conductores').insert(insertar.slice(i,i+100));
       if(error)errores+=Math.min(100,insertar.length-i);else nuevos+=Math.min(100,insertar.length-i);
     }
+    const sinVacios=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==null&&v!==''));
     for(const it of items.filter(i=>existentes[i.cedula])){
-      const{error}=await db.from('conductores').update({...limpio(it),activo:true}).eq('id',existentes[it.cedula]);
+      const{error}=await db.from('conductores').update({...sinVacios(limpio(it)),activo:true}).eq('id',existentes[it.cedula]);
       if(error)errores++;else actualizados++;
     }
     const nf=await registrarFechasImportadas(items);
-    toast(`Importación: ${nuevos} nuevo(s), ${actualizados} actualizado(s), ${nf} fecha(s) registrada(s)${errores?`, ${errores} con error`:''}`,errores>0);
+    toast(`Importación: ${nuevos} nuevo(s), ${actualizados} actualizado(s), ${nf} fecha(s) registrada(s)${saltar.size?`, ${saltar.size} sin cambios por estar en otra regional`:''}${errores?`, ${errores} con error`:''}`,errores>0);
     if(fechasMalas.length)setTimeout(()=>alertaFechasMalas(fechasMalas),300);
     cargarListaCond();
   }catch(e){toast('No se pudo leer el archivo: '+e.message,true);}
@@ -7349,7 +7669,17 @@ async function cargarConductoresPage(){
     const rq=rR.error?null:(rR.data||[])[0];
     const{data:nh}=await db.rpc('conductores_novedad_hoy',{p_regional:reg});
     const novHoy={};(nh||[]).forEach(n=>novHoy[n.conductor_id]=n);
-    _cp={reg,conds:rC.data||[],requeridos:rq?.requeridos||null,titulares:rq?.titulares??null,factor:rq?.factor??2.54,sinFuncion:!!rR.error,novHoy};
+    // Préstamos: conductores de otras regionales que hoy operan aquí (y sus novedades, que mandan)
+    await cargarPrestamos();
+    const idsIn=_prest.filter(p=>p.recurso==='conductor'&&p.regional_destino===reg).map(p=>p.conductor_id);
+    let condsIn=[];
+    if(idsIn.length){
+      const[ri,ra]=await Promise.all([db.from('conductores').select('*').in('id',idsIn),
+        db.from('rrhh_ausentismo').select('conductor_id,tipo,fecha_inicio,fecha_fin').in('conductor_id',idsIn).lte('fecha_inicio',hoy()).gte('fecha_fin',hoy())]);
+      condsIn=(ri.data||[]).map(c=>({...c,_prIn:true}));
+      (ra.data||[]).forEach(n=>{if(!novHoy[n.conductor_id])novHoy[n.conductor_id]=n;});
+    }
+    _cp={reg,conds:[...(rC.data||[]),...condsIn],requeridos:rq?.requeridos||null,titulares:rq?.titulares??null,factor:rq?.factor??2.54,sinFuncion:!!rR.error,novHoy};
     pintarConductoresPage();
   }catch(e){box.innerHTML=`<div class="card" style="color:var(--red-dark)">No se pudieron cargar los conductores: ${esc(e.message)}</div>`;}
 }
@@ -7364,9 +7694,15 @@ function docsDeConductor(c){
     return{req,item:it||{estado:'faltante',detalle:'Sin documento'}};
   });
 }
+// Conductor de esta regional prestado hoy a otra / conductor de otra regional prestado hoy a esta
+const condPrestOut=c=>{const p=prestCond(c.id);return p&&p.regional_origen===_cp?.reg?p:null;};
+const condPrestIn=c=>c._prIn?prestCond(c.id):null;
+// Operativo hoy en ESTA regional: sin novedad y sin estar prestado a otra
+const condOpAqui=c=>c.activo!==false&&!condPrestOut(c)&&!_cp?.novHoy?.[c.id];
 function pintarConductoresPage(){
   if(!_cp)return;
-  const activos=_cp.conds.filter(c=>c.activo!==false);
+  // Planta (vacantes, vinculación, documentos): solo los conductores propios de la regional
+  const activos=_cp.conds.filter(c=>c.activo!==false&&!c._prIn);
   const dir=activos.filter(c=>(c.vinculacion||'directo')==='directo').length,tem=activos.length-dir;
   const req=_cp.requeridos;
   document.getElementById('cp-m-act').textContent=req!=null?`${activos.length} / ${req}`:activos.length;
@@ -7377,16 +7713,25 @@ function pintarConductoresPage(){
   document.getElementById('cp-m-vac-box').style.borderTopColor=vac>0?'var(--red)':'var(--border)';
   document.getElementById('cp-m-vac-sub').textContent=vac==null?'Defina el cupo de titulares':vac>0?'Faltan conductores':vac<0?'Conductores por encima de la planta':'Planta completa';
   document.getElementById('cp-m-vinc').textContent=`${dir} · ${tem}`;
-  // Operativos hoy = activos sin novedad (vacaciones, incapacidad, restricción médica…) que cubra hoy
-  const noOp=activos.filter(c=>_cp.novHoy?.[c.id]);
-  const op=activos.length-noOp.length;
-  const base=req||activos.length;
+  // Operativos hoy = activos sin novedad (vacaciones, incapacidad, restricción médica…) que cubra hoy.
+  // Préstamos: los prestados a otra regional no cuentan aquí (ni en la meta ni en operando);
+  // los recibidos de otra suman a operando, y si son de refuerzo también a la meta.
+  const salen=activos.filter(c=>condPrestOut(c));
+  const entran=_cp.conds.filter(c=>c._prIn&&c.activo!==false);
+  const refIn=entran.filter(c=>condPrestIn(c)?.modalidad==='refuerzo').length;
+  const enPlaza=[...activos.filter(c=>!condPrestOut(c)),...entran];
+  const noOp=enPlaza.filter(c=>_cp.novHoy?.[c.id]);
+  const op=enPlaza.length-noOp.length;
+  const meta=req!=null?Math.max(0,req-salen.length+refIn):null;
+  const base=meta||enPlaza.length;
   const pctOp=base?Math.round(op/base*100):null;
-  document.getElementById('cp-m-op').textContent=req?`${op} / ${req}`:op;
+  document.getElementById('cp-m-op').textContent=meta!=null?`${op} / ${meta}`:op;
   document.getElementById('cp-m-op').style.color=pctOp==null?'inherit':pctOp>=100?'var(--green)':pctOp>=90?'var(--amber)':'var(--red)';
   document.getElementById('cp-m-op-box').style.borderTopColor=pctOp==null?'var(--border)':pctOp>=100?'var(--green)':pctOp>=90?'var(--amber)':'var(--red)';
   const motH={};noOp.forEach(c=>{const t=_cp.novHoy[c.id].tipo;motH[t]=(motH[t]||0)+1;});
-  document.getElementById('cp-m-op-sub').textContent=noOp.length?`${noOp.length} no operativo(s): `+Object.entries(motH).map(([t,n])=>`${t} ${n}`).join(' · '):`Todos los activos operativos${req?` · ${pctOp}% de los requeridos`:''}`;
+  const txtPr=[entran.length?`${entran.length} recibido(s) en préstamo${refIn?` (${refIn} de refuerzo)`:''}`:'',salen.length?`${salen.length} prestado(s) a otras`:''].filter(Boolean).join(' · ');
+  const txtMeta=meta!=null&&meta!==req?` · meta ${req}${refIn?' + '+refIn:''}${salen.length?' − '+salen.length:''} = ${meta}`:'';
+  document.getElementById('cp-m-op-sub').textContent=(noOp.length?`${noOp.length} no operativo(s): `+Object.entries(motH).map(([t,n])=>`${t} ${n}`).join(' · '):`Todos operativos${meta?` · ${pctOp}% de los requeridos`:''}`)+(txtPr?' · '+txtPr:'')+txtMeta;
   const emp={};activos.filter(c=>c.vinculacion==='temporal').forEach(c=>{const e=(c.empresa_temporal||'Sin empresa').trim();emp[e]=(emp[e]||0)+1;});
   document.getElementById('cp-m-vinc-sub').textContent=Object.entries(emp).map(([e,n])=>`${e}: ${n}`).join(' · ')||'Sin temporales';
   const alDia=activos.filter(c=>docsDeConductor(c).every(d=>alDiaEst(d.item.estado))).length;
@@ -7399,8 +7744,9 @@ function pintarConductoresPage(){
   const fe=document.getElementById('cp-f-estado').value,fv=document.getElementById('cp-f-vinc').value,fd=document.getElementById('cp-f-docs').value;
   const lista=_cp.conds.filter(c=>{
     if(fe==='activos'&&c.activo===false)return false;
-    if(fe==='operativos'&&(c.activo===false||_cp.novHoy?.[c.id]))return false;
-    if(fe==='no_operativos'&&(c.activo===false||!_cp.novHoy?.[c.id]))return false;
+    if(fe==='operativos'&&!condOpAqui(c))return false;
+    if(fe==='no_operativos'&&(c.activo===false||condPrestOut(c)||!_cp.novHoy?.[c.id]))return false;
+    if(fe==='prestados'&&!condPrestOut(c)&&!c._prIn)return false;
     if(fe==='retirados'&&c.activo!==false)return false;
     if(fv&&(c.vinculacion||'directo')!==fv)return false;
     if(q&&!normTxt(c.nombre).includes(q)&&!(c.cedula||'').includes(q))return false;
@@ -7412,8 +7758,12 @@ function pintarConductoresPage(){
     :`<div class="card" style="grid-column:1/-1;color:var(--text2);font-size:13px">${_cp.conds.length?'No hay conductores con estos filtros.':'No hay conductores en esta regional. Usa <b>+ Nuevo conductor</b> o <b>⬆ Importar</b> con el listado en Excel.'}</div>`;
 }
 function estadoOpCond(c){
+  const po=condPrestOut(c);
+  if(po)return`${etiquetaPrest(po,_cp.reg)} <span style="font-size:11px;color:var(--text3)">${po.fecha_fin?'hasta '+fmtF(po.fecha_fin)+' · ':''}no cuenta aquí</span>`;
   const n=_cp?.novHoy?.[c.id];
-  if(!n)return'<span class="badge b-green">Operativo</span>';
+  const pin=condPrestIn(c)?etiquetaPrest(condPrestIn(c),_cp.reg)+' ':'';
+  if(!n)return pin+'<span class="badge b-green">Operativo</span>';
+  if(pin)return pin+`<span class="badge b-red" title="Desde ${fmtF(n.fecha_inicio)}">No operativo · ${esc(n.tipo)} hasta ${fmtF(n.fecha_fin)}</span>`;
   return`<span class="badge b-red" title="Desde ${fmtF(n.fecha_inicio)}">No operativo · ${esc(n.tipo)} hasta ${fmtF(n.fecha_fin)}</span>`;
 }
 // Registrar una novedad (ausencia) desde la tarjeta del conductor
@@ -7434,6 +7784,12 @@ function tarjetaCond(c){
   let fin='';
   if(!ret&&c.fecha_fin_contrato){const{dias}=calcEstadoDoc(c.fecha_fin_contrato);
     fin=`<div style="font-size:11px;margin-top:4px;color:${dias<0?'var(--red-dark)':dias<=30?'#B26A00':'var(--text2)'}">Fin de contrato: ${fmtF(c.fecha_fin_contrato)}${dias<0?' · vencido':dias<=30?` · en ${dias} día(s)`:''}</div>`;}
+  if(c._prIn)return`<div class="card" style="margin:0;border-left:4px solid #6A9BD8">
+    <div style="font-size:14px;font-weight:700">${esc(c.nombre)}</div>
+    <div style="font-size:11px;color:var(--text2);margin-top:2px">C.C. ${esc(c.cedula||'—')} · ${esc(c.cargo||'Conductor')}${c.telefono?' · '+esc(c.telefono):''}</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${vinc}${estadoOpCond(c)}</div>
+    <div style="font-size:11px;color:var(--text3);margin-top:8px">Conductor de ${esc(rNombre(c.regional_id))}: su ficha, documentos y novedades se manejan en su regional.</div>
+  </div>`;
   const docs=ret?'':docsDeConductor(c).map(({req,item})=>{
     const d=item.doc;
     let acc;
@@ -9623,6 +9979,28 @@ async function confirmarCierreNovedad(){
 
 
 // ── PANEL GERENCIAL ──────────────────────────────────────────
+// Ajusta el resumen de conductores por regional (conductores_resumen_regional) con los préstamos vigentes:
+// en la que presta, el conductor sale de la meta y de operando (o de "no operativos" si tiene novedad);
+// en la que recibe, suma a operando (o a "no operativos" con su novedad) y, si es refuerzo, a la meta.
+async function ajustarPrestamosResumen(filas){
+  await cargarPrestamos();
+  const pc=_prest.filter(p=>p.recurso==='conductor');
+  filas.forEach(r=>{r.meta_op=r.requeridos;r.pr_in=0;r.pr_out=0;r.pr_ref=0;r.motivos={...(r.motivos||{})};});
+  if(!pc.length)return filas;
+  const{data:nov}=await db.from('rrhh_ausentismo').select('conductor_id,tipo').in('conductor_id',pc.map(p=>p.conductor_id)).lte('fecha_inicio',hoy()).gte('fecha_fin',hoy());
+  const novDe=id=>(nov||[]).find(n=>n.conductor_id===id);
+  const fr=id=>filas.find(r=>r.regional_id===id);
+  pc.forEach(p=>{
+    const n=novDe(p.conductor_id),o=fr(p.regional_origen),d=fr(p.regional_destino);
+    if(o){o.pr_out++;if(o.meta_op!=null)o.meta_op=Math.max(0,o.meta_op-1);
+      if(n){o.no_operativos=Math.max(0,(o.no_operativos||0)-1);if(o.motivos[n.tipo])o.motivos[n.tipo]--;if(!o.motivos[n.tipo])delete o.motivos[n.tipo];}
+      else if(o.operativos_hoy!=null)o.operativos_hoy=Math.max(0,o.operativos_hoy-1);}
+    if(d){d.pr_in++;if(p.modalidad==='refuerzo'){d.pr_ref++;if(d.meta_op!=null)d.meta_op++;}
+      if(n){d.no_operativos=(d.no_operativos||0)+1;d.motivos[n.tipo]=(d.motivos[n.tipo]||0)+1;}
+      else d.operativos_hoy=(d.operativos_hoy??d.activos??0)+1;}
+  });
+  return filas;
+}
 async function cargarConductoresPanel(){
   const box=document.getElementById('ger-conductores');if(!box)return;
   const card=document.getElementById('ger-conductores-card');
@@ -9632,6 +10010,7 @@ async function cargarConductoresPanel(){
   if(error){box.innerHTML=`<div style="font-size:13px;color:var(--text2)">${/conductores_resumen_regional/.test(error.message)?'Falta ejecutar conductores_panel.sql en Supabase.':esc(error.message)}</div>`;return;}
   const filas=(data||[]).map(r=>({...r,nombre:rNombre(r.regional_id)})).sort((a,b)=>a.nombre.localeCompare(b.nombre));
   if(!filas.length){box.innerHTML='<div class="empty">Sin regionales</div>';return;}
+  await ajustarPrestamosResumen(filas);
   const conLista=filas.filter(r=>r.en_listado>0);
   const tot=k=>conLista.reduce((a,r)=>a+(r[k]||0),0);
   const fila=(r,total)=>{
@@ -9639,7 +10018,8 @@ async function cargarConductoresPanel(){
     const dif=(r.activos||0)-(r.requeridos||0);
     const pct=r.requeridos?Math.round((r.activos||0)/r.requeridos*100):null;
     const col=pct==null?'var(--text3)':pct>=100?'var(--green)':pct>=90?'var(--amber)':'var(--red)';
-    const opPct=r.requeridos&&!sinLista?Math.round((r.operativos_hoy??r.activos)/r.requeridos*100):null;
+    const metaOp=r.meta_op??r.requeridos;   // meta del día con préstamos (los requeridos de planta no cambian)
+    const opPct=metaOp&&!sinLista?Math.round((r.operativos_hoy??r.activos)/metaOp*100):null;
     const opCol=opPct==null?'inherit':opPct>=100?'var(--green-dark)':opPct>=90?'#B26A00':'var(--red-dark)';
     const estado=total?(r.faltan?`<span class="badge b-red">Faltan ${r.faltan}</span>${r.sobran?` <span style="font-size:11px;color:var(--text3)">(sobran ${r.sobran} en otras)</span>`:''}`:`<span class="badge b-green">Completas</span>`)
       :sinLista?'<span class="badge b-gray">Sin listado cargado</span>'
@@ -9652,14 +10032,14 @@ async function cargarConductoresPanel(){
       <td style="text-align:center;font-weight:700">${sinLista?'—':r.activos}</td>
       <td>${estado}</td>
       <td style="min-width:130px">${sinLista||pct==null?'':`<div style="display:flex;align-items:center;gap:6px"><div style="flex:1;height:8px;background:var(--bg2);border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.min(100,pct)}%;background:${col}"></div></div><span style="font-size:12px;font-weight:700;color:${col}">${pct}%</span></div>`}</td>
-      <td style="text-align:center;font-weight:700;color:${opCol}">${sinLista?'—':`${r.operativos_hoy??r.activos}${opPct!=null?`<div style="font-size:11px;font-weight:600">${opPct}%</div>`:''}`}</td>
+      <td style="text-align:center;font-weight:700;color:${opCol}">${sinLista?'—':`${r.operativos_hoy??r.activos}${opPct!=null?`<div style="font-size:11px;font-weight:600">${opPct}%${metaOp!==r.requeridos?` de ${metaOp}`:''}</div>`:''}${r.pr_in||r.pr_out?`<div style="font-size:10px;font-weight:600;margin-top:2px">${r.pr_in?`<span class="pr-tag">+${r.pr_in} recibido${r.pr_in>1?'s':''}${r.pr_ref?` (${r.pr_ref} ref.)`:''}</span> `:''}${r.pr_out?`<span class="pr-tag out">${r.pr_out} prestado${r.pr_out>1?'s':''}</span>`:''}</div>`:''}`}</td>
       <td style="font-size:11px;color:var(--text2)">${sinLista?'—':r.no_operativos?Object.entries(r.motivos||{}).map(([t,n])=>`${esc(t)}: <b>${n}</b>`).join('<br>'):'<span style="color:var(--green-dark)">Ninguno</span>'}</td>
       <td style="text-align:center;font-size:12px">${sinLista?'—':`${r.directos} · ${r.temporales}`}</td>
       <td style="text-align:center">${r.vacantes_abiertas?`<span class="badge b-amber">${r.vacantes_abiertas}</span>`:'0'}</td>
       <td style="text-align:center">${sinLista?'—':(r.retiros_mes||0)}</td></tr>`;
   };
   const T={nombre:'Total (regionales con listado)',requeridos:tot('requeridos'),activos:tot('activos'),directos:tot('directos'),temporales:tot('temporales'),
-    vacantes_abiertas:filas.reduce((a,r)=>a+(r.vacantes_abiertas||0),0),operativos_hoy:tot('operativos_hoy'),no_operativos:tot('no_operativos'),
+    vacantes_abiertas:filas.reduce((a,r)=>a+(r.vacantes_abiertas||0),0),operativos_hoy:tot('operativos_hoy'),no_operativos:tot('no_operativos'),meta_op:tot('meta_op'),
     motivos:conLista.reduce((m,r)=>{Object.entries(r.motivos||{}).forEach(([t,n])=>m[t]=(m[t]||0)+n);return m;},{}),retiros_mes:tot('retiros_mes'),en_listado:tot('en_listado'),
     faltan:conLista.reduce((a,r)=>a+Math.max(0,(r.requeridos||0)-(r.activos||0)),0),sobran:conLista.reduce((a,r)=>a+Math.max(0,(r.activos||0)-(r.requeridos||0)),0)};
   box.innerHTML=`<div class="tbl-wrap"><table><thead><tr><th>Regional</th><th style="text-align:center">Requeridos</th><th style="text-align:center">Activos</th><th>Estado</th><th>Cobertura</th><th style="text-align:center">Operativos hoy</th><th>No operativos</th>
