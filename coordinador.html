@@ -65,6 +65,8 @@ tr:hover td{background:var(--bg2)}
 body.solo-consulta .page .btn-primary,body.solo-consulta .page .btn-red,body.solo-consulta .modal .btn-primary:not(#bpm-btn){display:none!important}
 .oculto-rol{display:none!important}
 body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRetiro("],body.solo-consulta [onclick*="reactivar("],body.solo-consulta [onclick*="abrirNuevoVh"],body.solo-consulta [onclick*="eliminarSoporte"],body.solo-consulta [onclick*="abrirDocForm"]{display:none!important}
+/* Roles de consulta: sin botones de acción en taller, alertas, criticidad y novedades */
+body.solo-consulta [onclick*="asignarReemplazo("],body.solo-consulta [onclick*="editarEv("],body.solo-consulta [onclick*="irRet("],body.solo-consulta [onclick*="marcarPerdidaTotal("],body.solo-consulta [onclick*="resolverAlerta("],body.solo-consulta [onclick*="confirmarReparacion("],body.solo-consulta [onclick*="abrirCierreNovedad("],body.solo-consulta [onclick*="abrirMasivo("]{display:none!important}
 .rh-sel{font-size:12px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text)}
 @media(max-width:900px){.rh-grid2{grid-template-columns:1fr!important}}
 .full{grid-column:1/-1}
@@ -162,6 +164,8 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
 .usr-paginas .grp{grid-column:1/-1;font-size:11px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.04em;margin-top:6px}
 .usr-paginas label{display:flex;gap:6px;align-items:center;font-weight:400;font-size:12px;margin:0}
 .usr-paginas.off{opacity:.55}
+.usr-regs{display:flex;flex-wrap:wrap;gap:6px 16px;border:1px solid var(--border);border-radius:8px;padding:8px 10px}
+.usr-regs label{display:flex;gap:6px;align-items:center;font-weight:400;font-size:12px;margin:0}
 .usr-chips{display:flex;flex-wrap:wrap;gap:3px;max-width:330px}
 .usr-chips span{font-size:10px;background:var(--bg2,#F1F3F7);border-radius:8px;padding:1px 6px;color:var(--text2)}
 </style>
@@ -508,9 +512,11 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
         <div style="display:flex;gap:6px"><input id="usr-pass" type="text" autocomplete="off" style="flex:1"><button type="button" class="btn btn-sm" onclick="document.getElementById('usr-pass').value=generarClave()">Generar</button></div></div>
       <div class="field"><label>Rol *</label><select id="usr-rol" onchange="cambioRolUsuario()">
         <option value="coordinador">Coordinador</option><option value="auxiliar_operaciones">Auxiliar de operaciones (consulta)</option>
-        <option value="gestion_humana">Gestión humana</option><option value="gerencia">Gerencia (consulta)</option><option value="gerente">Coordinación nacional</option></select>
+        <option value="gestion_humana">Gestión humana</option><option value="gerencia">Gerencia (consulta)</option><option value="mantenimiento">Coordinación de mantenimiento (consulta)</option><option value="gerente">Coordinación nacional</option></select>
         <div id="usr-rol-desc" style="font-size:11px;color:var(--text2);margin-top:4px"></div></div>
-      <div class="field"><label>Regional <span id="usr-reg-req"></span></label><select id="usr-reg"></select></div>
+      <div class="field"><label>Regional principal <span id="usr-reg-req"></span></label><select id="usr-reg" onchange="pintarRegsExtra()"></select></div>
+      <div class="field" id="usr-regs-f" style="grid-column:1/-1;display:none"><label>También puede ver <span style="font-weight:400;color:var(--text3)">(opcional · cambia de regional con el selector de arriba)</span></label>
+        <div id="usr-regs" class="usr-regs"></div></div>
       <div class="field" id="usr-activo-f" style="justify-content:flex-end"><label class="chk" style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="usr-activo" checked> Usuario activo (puede ingresar)</label></div>
     </div>
     <div id="usr-pag-box" style="margin-top:6px">
@@ -1531,7 +1537,7 @@ body.solo-consulta [onclick*="cp-import"],body.solo-consulta [onclick*="abrirRet
           </div>
           <div class="tbl-wrap"><table><thead><tr><th>Usuario</th><th>Rol</th><th>Regional</th><th>Páginas</th><th>Estado</th><th>Último ingreso</th><th></th></tr></thead>
           <tbody id="us-body"></tbody></table></div>
-          <div style="font-size:11px;color:var(--text3);margin-top:8px">Las páginas definen qué ve cada usuario en el menú. Lo que puede modificar depende del rol: Gerencia y Auxiliar de operaciones solo consultan, y cada quien ve solo los datos de su regional (excepto Coordinación nacional, Gerencia y Gestión humana sin regional).</div>
+          <div style="font-size:11px;color:var(--text3);margin-top:8px">Las páginas definen qué ve cada usuario en el menú. Lo que puede modificar depende del rol: Gerencia, Coordinación de mantenimiento y Auxiliar de operaciones solo consultan, y cada quien ve solo los datos de su regional (excepto Coordinación nacional, Gerencia y Gestión humana sin regional).</div>
         </div>
       </div>
     </div>
@@ -2494,7 +2500,7 @@ const db=createClient(
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpeHRxdG9wcHBiY2x4cWRhcmRiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5Njk2ODAsImV4cCI6MjA5MjU0NTY4MH0.WRYBP4006NZrRCNBpoclVWSz64zQfE2sjFslVc4imDg'
 );
 
-let REGIONAL_ID=null, USER_ROL=null, USER_EMAIL='', USER_ID=null, PAGINAS_USUARIO=null;
+let REGIONAL_ID=null, USER_ROL=null, USER_EMAIL='', USER_ID=null, PAGINAS_USUARIO=null, REGS_PERMITIDAS=null;
 var regionales=[];
 
 // Fecha en hora local (Colombia). toISOString() usa UTC y después de las 7 p. m. devolvía el día siguiente.
@@ -2531,13 +2537,14 @@ function cerrarModal(id){document.getElementById(id).classList.remove('open');}
 
 // ── Auth ──
 let GH_TODAS=false; // gestión humana sin regional asignada = todas las regionales
-function verTodas(){return USER_ROL==='gerente'||USER_ROL==='gerencia'||(USER_ROL==='gestion_humana'&&GH_TODAS);}
+function verTodas(){return USER_ROL==='gerente'||USER_ROL==='gerencia'||USER_ROL==='mantenimiento'||(USER_ROL==='gestion_humana'&&GH_TODAS);}
 function adminRH(){return USER_ROL==='gerente'||USER_ROL==='gestion_humana';}
 // Páginas que puede abrir cada rol (además la base de datos limita lo que puede ver y cambiar)
 const PAGINAS_ROL={
   gerencia:['dashboard','gerencial','checklists','criticidad'],
   gestion_humana:['conductores','auditorias','bpm','rotacion','ausentismo','reportes'],
   auxiliar_operaciones:['dashboard','disponibilidad','checklists','flota','documentos','conductores','insp-vh'],
+  mantenimiento:['dashboard','checklists','criticidad','fuera','novedades','alertas','flota'],
 };
 function puedePagina(pg){const l=PAGINAS_USUARIO||PAGINAS_ROL[USER_ROL];return!l||l.includes(pg);}
 function aplicarMenuRol(){
@@ -2556,18 +2563,20 @@ async function checkAuth(){
   if(perfil&&perfil.activo===false){document.body.innerHTML='<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;flex-direction:column;gap:10px"><p>Tu usuario está desactivado. Contacta a Coordinación nacional.</p><button onclick="db.auth.signOut().then(()=>location.href=\'login.html\')">Salir</button></div>';return false;}
   // Páginas elegidas para este usuario por Coordinación nacional (si no hay, las de su rol)
   PAGINAS_USUARIO=perfil&&perfil.rol!=='gerente'&&Array.isArray(perfil.paginas)?perfil.paginas:null;
+  // Regionales que puede ver (trabaja en una a la vez y la cambia desde el selector de arriba)
+  REGS_PERMITIDAS=perfil&&Array.isArray(perfil.regionales)&&perfil.regionales.length>1?perfil.regionales:null;
   if(!perfil){document.body.innerHTML=`<div style="display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif;flex-direction:column;gap:10px"><p>Tu usuario no tiene un perfil asignado. Contacta al administrador.</p><button onclick="db.auth.signOut().then(()=>location.href='login.html')" style="padding:8px 16px;cursor:pointer;border:1px solid #ccc;border-radius:6px">Cerrar sesión</button></div>`;return false;}
   USER_ROL=perfil.rol||'coordinador';
   const regNom=perfil.nombre_regional||null;
   // Roles: gerente = Coordinación nacional (administra todo) · gerencia = solo consulta
   //        gestion_humana = Calidad y Personal de todas las regionales · coordinador = su regional
   //        auxiliar_operaciones = solo consulta de Dashboard, Disponibilidad y Checklists de su regional
-  const ROL_TXT={gerente:'Coordinación nacional',gerencia:'Gerencia (consulta)',gestion_humana:'Gestión humana',auxiliar_operaciones:'Auxiliar de operaciones (consulta)',coordinador:'Coordinador'};
+  const ROL_TXT={gerente:'Coordinación nacional',gerencia:'Gerencia (consulta)',gestion_humana:'Gestión humana',auxiliar_operaciones:'Auxiliar de operaciones (consulta)',mantenimiento:'Coordinación de mantenimiento (consulta)',coordinador:'Coordinador'};
   if(!ROL_TXT[USER_ROL])USER_ROL='coordinador';
   if(USER_ROL==='gestion_humana'){GH_TODAS=!perfil.regional_id;if(perfil.regional_id)REGIONAL_ID=perfil.regional_id;}
   document.getElementById('nav-user').textContent=`${USER_EMAIL} · ${ROL_TXT[USER_ROL]}${(USER_ROL==='gestion_humana'||USER_ROL==='auxiliar_operaciones')&&regNom?' · '+regNom:''}`;
   document.body.classList.add('rol-'+USER_ROL);
-  if(USER_ROL==='gerencia'||USER_ROL==='auxiliar_operaciones')document.body.classList.add('solo-consulta');
+  if(soloConsulta())document.body.classList.add('solo-consulta');
   if(verTodas()){
     REGIONAL_ID=null;
     const snavGer=document.getElementById('snav-gerencial');
@@ -2619,7 +2628,20 @@ function ir(page){
   if(page==='rotacion')cargarRotacion();
   if(page==='ausentismo')cargarAusentismo();
 }
-function onFiltro(){REGIONAL_ID=verTodas()?(document.getElementById('filtro-regional').value||null):REGIONAL_ID;cargarDashboard();}
+function onFiltro(){
+  if(!verTodas()&&REGS_PERMITIDAS){cambiarRegionalActiva(document.getElementById('filtro-regional').value);return;}
+  REGIONAL_ID=verTodas()?(document.getElementById('filtro-regional').value||null):REGIONAL_ID;cargarDashboard();
+}
+// Usuario con varias regionales: cambia su regional activa en la base (los permisos miran esa) y recarga
+async function cambiarRegionalActiva(reg){
+  const sel=document.getElementById('filtro-regional');
+  if(!reg||reg===REGIONAL_ID)return;
+  sel.disabled=true;
+  const{data,error}=await db.rpc('cambiar_regional_activa',{p_regional:reg});
+  if(error){toast('No se pudo cambiar de regional: '+error.message,true);sel.value=REGIONAL_ID;sel.disabled=false;return;}
+  toast(`Cambiando a ${data||rNombre(reg)}…`);
+  location.reload();
+}
 
 // ══ USUARIOS (solo Coordinación nacional, con clave de administración) ═════════
 // La clave se valida en la base (cifrada allá) y solo queda en memoria mientras la página está abierta.
@@ -2629,8 +2651,9 @@ const ROL_DESC={
   coordinador:'Su regional. Registra y modifica la información operativa.',
   gestion_humana:'Calidad y Personal. Con regional, solo esa; sin regional, todas.',
   gerencia:'Solo consulta, todas las regionales.',
-  auxiliar_operaciones:'Solo consulta, su regional.'};
-const ROL_NOM={gerente:'Coordinación nacional',coordinador:'Coordinador',gestion_humana:'Gestión humana',gerencia:'Gerencia (consulta)',auxiliar_operaciones:'Auxiliar de operaciones (consulta)'};
+  auxiliar_operaciones:'Solo consulta, su regional.',
+  mantenimiento:'Solo consulta, todas las regionales: Dashboard, Checklists, Criticidad, Fuera de servicio, Op. con novedad, Alertas y Flota.'};
+const ROL_NOM={gerente:'Coordinación nacional',coordinador:'Coordinador',gestion_humana:'Gestión humana',gerencia:'Gerencia (consulta)',auxiliar_operaciones:'Auxiliar de operaciones (consulta)',mantenimiento:'Coordinación de mantenimiento (consulta)'};
 function abrirUsuarios(){
   if(USER_ROL!=='gerente'){toast('Solo Coordinación nacional',true);return;}
   document.getElementById('us-bloqueo').style.display=_admClave?'none':'';
@@ -2703,7 +2726,7 @@ function pintarUsuarios(){
     return`<tr${u.activo?'':' style="opacity:.6"'}>
       <td><b>${esc(u.email)}</b>${u.nombre?`<div style="font-size:11px;color:var(--text2)">${esc(u.nombre)}</div>`:''}${u.user_id===USER_ID?'<div style="font-size:10px;color:var(--blue)">Tú</div>':''}</td>
       <td style="font-size:12px">${u.rol?esc(ROL_NOM[u.rol]||u.rol):'<span class="badge b-amber">Sin perfil</span>'}</td>
-      <td style="font-size:12px">${esc(u.regional||(u.rol?'Todas':'—'))}</td>
+      <td style="font-size:12px">${esc(u.regional||(u.rol?'Todas':'—'))}${(u.regionales||[]).length>1?`<div style="font-size:10px;color:var(--blue)">+ ${esc(u.regionales.filter(r=>r!==u.regional_id).map(rNombre).join(', '))}</div>`:''}</td>
       <td>${u.rol?pags:''}</td>
       <td>${u.activo?'<span class="badge b-green">Activo</span>':'<span class="badge b-gray">Inactivo</span>'}</td>
       <td style="font-size:11px;color:var(--text2)">${u.ultimo_ingreso?new Date(u.ultimo_ingreso).toLocaleString('es-CO',{dateStyle:'medium',timeStyle:'short'}):'Nunca'}</td>
@@ -2728,6 +2751,8 @@ function abrirUsuario(id){
   const sr=document.getElementById('usr-reg');
   sr.innerHTML='<option value="">Todas / ninguna</option>'+regionales.map(r=>`<option value="${r.id}">${esc(r.nombre)}</option>`).join('');
   sr.value=u?.regional_id||'';
+  _usrRegsExtra=(u?.regionales||[]).filter(r=>r!==u?.regional_id);
+  pintarRegsExtra();
   // Páginas
   const box=document.getElementById('usr-paginas');let g='';
   box.innerHTML=catalogoPaginas().map(x=>{const h=x.grp!==g?`<div class="grp">${esc(x.grp)}</div>`:'';g=x.grp;
@@ -2736,6 +2761,16 @@ function abrirUsuario(id){
   marcarPaginasUsuario(u?.paginas||paginasDeRol(u?.rol||'coordinador'));
   cambioRolUsuario(true);
   document.getElementById('modal-usr').classList.add('open');
+}
+let _usrRegsExtra=[];
+const ROLES_CON_REGIONAL=['coordinador','auxiliar_operaciones','gestion_humana'];
+function pintarRegsExtra(){
+  const rol=document.getElementById('usr-rol').value,principal=document.getElementById('usr-reg').value;
+  const box=document.getElementById('usr-regs'),f=document.getElementById('usr-regs-f');
+  const marc=[...box.querySelectorAll('input:checked')].map(i=>i.value);if(marc.length)_usrRegsExtra=marc;
+  const ver=ROLES_CON_REGIONAL.includes(rol)&&!!principal;
+  f.style.display=ver?'':'none';if(!ver)return;
+  box.innerHTML=regionales.filter(r=>r.id!==principal).map(r=>`<label><input type="checkbox" value="${r.id}"${_usrRegsExtra.includes(r.id)?' checked':''}> ${esc(r.nombre)}</label>`).join('');
 }
 function marcarPaginasUsuario(lista){document.querySelectorAll('#usr-paginas input').forEach(i=>i.checked=lista.includes(i.value));}
 function modoPaginasUsuario(){
@@ -2750,6 +2785,7 @@ function cambioRolUsuario(inicial){
   const req=rol==='coordinador'||rol==='auxiliar_operaciones';
   document.getElementById('usr-reg-req').innerHTML=req?'<span style="color:var(--red)">*</span>':rol==='gestion_humana'?'<span style="font-weight:400;color:var(--text3)">(vacía = todas)</span>':'<span style="font-weight:400;color:var(--text3)">(no aplica)</span>';
   document.getElementById('usr-pag-box').style.display=rol==='gerente'?'none':'';
+  pintarRegsExtra();
   if(!inicial&&document.querySelector('input[name="usr-pmodo"]:checked').value==='rol')marcarPaginasUsuario(paginasDeRol(rol));
   modoPaginasUsuario();
 }
@@ -2757,7 +2793,9 @@ async function guardarUsuario(){
   const id=document.getElementById('usr-id').value,email=document.getElementById('usr-email').value.trim();
   const nombre=document.getElementById('usr-nombre').value.trim(),rol=document.getElementById('usr-rol').value;
   let reg=document.getElementById('usr-reg').value||null;
-  if(rol==='gerente'||rol==='gerencia')reg=null;
+  if(rol==='gerente'||rol==='gerencia'||rol==='mantenimiento')reg=null;
+  const regsExtra=reg&&ROLES_CON_REGIONAL.includes(rol)?[...document.querySelectorAll('#usr-regs input:checked')].map(i=>i.value):[];
+  const pRegs=regsExtra.length?[reg,...regsExtra]:null;
   if((rol==='coordinador'||rol==='auxiliar_operaciones')&&!reg){toast('Elige la regional',true);return;}
   const elegir=document.querySelector('input[name="usr-pmodo"]:checked').value==='elegir';
   const pags=elegir?[...document.querySelectorAll('#usr-paginas input:checked')].map(i=>i.value):null;
@@ -2768,13 +2806,13 @@ async function guardarUsuario(){
       const pass=document.getElementById('usr-pass').value;
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast('Correo no válido',true);return;}
       if(pass.length<8){toast('La contraseña debe tener al menos 8 caracteres',true);return;}
-      await rpcAdmin('admin_crear_usuario',{p_email:email,p_password:pass,p_nombre:nombre,p_rol:rol,p_regional:reg,p_paginas:pags});
+      await rpcAdmin('admin_crear_usuario',{p_email:email,p_password:pass,p_nombre:nombre,p_rol:rol,p_regional:reg,p_paginas:pags,p_regionales:pRegs});
       cerrarModal('modal-usr');
       alert(`Usuario creado ✓\n\nCorreo: ${email.toLowerCase()}\nContraseña: ${pass}\n\nEnvíale estos datos por un medio seguro. Ya puede ingresar.`);
     }else{
       const activo=document.getElementById('usr-activo').checked;
       if(id===USER_ID&&(!activo||rol!=='gerente')){toast('No puedes quitarte el rol de Coordinación nacional ni desactivarte',true);return;}
-      await rpcAdmin('admin_guardar_perfil',{p_user:id,p_nombre:nombre,p_rol:rol,p_regional:reg,p_paginas:pags,p_activo:activo});
+      await rpcAdmin('admin_guardar_perfil',{p_user:id,p_nombre:nombre,p_rol:rol,p_regional:reg,p_paginas:pags,p_activo:activo,p_regionales:pRegs});
       cerrarModal('modal-usr');toast('Usuario actualizado ✓ (los cambios se le aplican la próxima vez que abra o recargue el aplicativo)');
     }
     cargarUsuarios();
@@ -3033,6 +3071,13 @@ async function init(){
       while(sel.options.length>1)sel.remove(1);
       regionales.forEach(r=>sel.add(new Option(r.nombre,r.id)));
     });
+  }else if(REGS_PERMITIDAS&&REGIONAL_ID){
+    // Varias regionales permitidas: el selector de arriba cambia la regional activa
+    const sel=document.getElementById('filtro-regional');
+    sel.innerHTML=regionales.filter(r=>REGS_PERMITIDAS.includes(r.id)).map(r=>`<option value="${r.id}">${esc(r.nombre)}</option>`).join('');
+    sel.value=REGIONAL_ID;sel.disabled=false;sel.title='Regionales que puedes ver';
+    const fl=document.getElementById('fl-reg');
+    if(fl){const mr=regionales.find(r=>r.id===REGIONAL_ID);fl.innerHTML=mr?`<option value="${mr.id}">${esc(mr.nombre)}</option>`:'';fl.disabled=true;fl.style.opacity='0.7';}
   }else{
     const miReg=regionales.find(r=>r.id===REGIONAL_ID);
     ['filtro-regional','fl-reg'].forEach(id=>{
@@ -3722,7 +3767,7 @@ let _hPlacasReg='x';
 async function cargarPlacasHist(){
   if(_hPlacasReg===(REGIONAL_ID||''))return;
   _hPlacasReg=REGIONAL_ID||'';
-  let qv=db.from('vehiculos').select('placa').order('placa');
+  let qv=db.from('vehiculos').select('placa').eq('activo',true).order('placa');
   if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
   const{data}=await qv;
   document.getElementById('h-placas-dl').innerHTML=[...new Set((data||[]).map(v=>v.placa))].map(p=>`<option value="${esc(p)}">`).join('');
@@ -5734,7 +5779,7 @@ const placaCl=c=>c.vehiculos?.placa||(c.vehiculo_tercero_id&&_repVhs.find(v=>v.t
 const normPlaca=p=>String(p||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 async function cargarPlacasRep(){
   const reg=document.getElementById('rep-regional').value||(verTodas()?'':REGIONAL_ID)||'';
-  let qv=db.from('vehiculos').select('id,placa,regional_id,activo');
+  let qv=db.from('vehiculos').select('id,placa,regional_id,activo').eq('activo',true);   // los inactivos no salen en reportes
   let qt=db.from('vehiculos_terceros').select('id,placa,regional_id');
   if(reg){qv=qv.eq('regional_id',reg);qt=qt.eq('regional_id',reg);}
   const[rv,rt]=await Promise.all([qv,qt]);
@@ -8072,7 +8117,7 @@ async function novedadCond(id){
   document.getElementById('au-cond').value=id;
   document.getElementById('au-wrap-otra').style.display='none';
 }
-const soloConsulta=()=>USER_ROL==='gerencia'||USER_ROL==='auxiliar_operaciones';
+function soloConsulta(){return USER_ROL==='gerencia'||USER_ROL==='auxiliar_operaciones'||USER_ROL==='mantenimiento';}
 function tarjetaCond(c){
   const ret=c.activo===false;const sv=soloConsulta();
   const vinc=(c.vinculacion||'directo')==='temporal'
