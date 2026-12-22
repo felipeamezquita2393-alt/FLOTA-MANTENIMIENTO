@@ -168,6 +168,9 @@ body.solo-consulta [onclick*="asignarReemplazo("],body.solo-consulta [onclick*="
 .usr-regs label{display:flex;gap:6px;align-items:center;font-weight:400;font-size:12px;margin:0}
 .usr-chips{display:flex;flex-wrap:wrap;gap:3px;max-width:330px}
 .usr-chips span{font-size:10px;background:var(--bg2,#F1F3F7);border-radius:8px;padding:1px 6px;color:var(--text2)}
+.dev-lista{border:1px solid var(--border);border-radius:8px;padding:4px;max-height:320px;overflow:auto}
+.dev-item{display:flex;gap:10px;align-items:center;font-weight:400;font-size:13px;padding:8px;border-radius:6px;cursor:pointer;margin:0}
+.dev-item:hover{background:var(--bg2,#F5F7FB)}
 </style>
 <base target="_blank">
 </head>
@@ -497,6 +500,17 @@ body.solo-consulta [onclick*="asignarReemplazo("],body.solo-consulta [onclick*="
       <button class="btn" onclick="cerrarModal('modal-accesos')">Cancelar</button>
       <button class="btn btn-primary" onclick="guardarAccesos()">Guardar</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal devolución de préstamo conjunto -->
+<div class="modal-overlay" id="modal-devolver">
+  <div class="modal" style="max-width:520px">
+    <div class="modal-title">↩ Devolver préstamo</div>
+    <div id="dev-sub" style="font-size:12px;color:var(--text2);margin-bottom:10px"></div>
+    <div style="display:flex;gap:6px;margin-bottom:8px"><button class="btn btn-sm" id="dev-cond">Solo los conductores</button><button class="btn btn-sm" id="dev-todos">Todos</button></div>
+    <div id="dev-lista" class="dev-lista"></div>
+    <div class="modal-footer"><button class="btn" onclick="cerrarModal('modal-devolver')">Cancelar</button><button class="btn btn-primary" id="dev-ok" onclick="confirmarDevolucionParcial()">Devolver</button></div>
   </div>
 </div>
 
@@ -3016,12 +3030,34 @@ async function guardarPrestamo(){
 }
 async function devolverPrestamo(id){
   const p=_prLista.find(x=>x.id===id);if(!p)return;
-  const otros=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&x.id!==id&&estPrest(x)==='vigente'):[];
-  if(!confirm(`¿Devolver ${nombrePrest(p)} a ${rNombre(p.regional_origen)}? Deja de contar en ${rNombre(p.regional_destino)} desde ya.${otros.length?`\n\nTambién se devuelve: ${otros.map(nombrePrest).join(', ')} (préstamo conjunto).`:''}`))return;
-  const ids=[id,...otros.map(x=>x.id)];
+  const grupo=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&estPrest(x)==='vigente'):[p];
+  // Préstamo conjunto: se elige qué se devuelve (ej. los conductores vuelven y el vehículo se queda)
+  if(grupo.length>1){abrirDevolucionParcial(p,grupo);return;}
+  if(!confirm(`¿Devolver ${nombrePrest(p)} a ${rNombre(p.regional_origen)}? Deja de contar en ${rNombre(p.regional_destino)} desde ya.`))return;
+  await ejecutarDevolucion([id]);
+}
+function abrirDevolucionParcial(p,grupo){
+  const m=document.getElementById('modal-devolver');
+  document.getElementById('dev-sub').textContent=`Préstamo conjunto de ${rNombre(p.regional_origen)} a ${rNombre(p.regional_destino)}. Marca lo que vuelve a ${rNombre(p.regional_origen)}; lo que dejes sin marcar sigue prestado.`;
+  document.getElementById('dev-lista').innerHTML=grupo.map(x=>`<label class="dev-item"><input type="checkbox" value="${x.id}"${x.id===p.id?' checked':''} onchange="contarDevolucion()">
+    <span>${x.recurso==='vehiculo'?'🚚':'👤'} <b>${esc(nombrePrest(x))}</b>${x.recurso==='conductor'&&x.conductores?.cedula?` <span style="color:var(--text3);font-size:11px">CC ${esc(x.conductores.cedula)}</span>`:''}</span></label>`).join('');
+  document.getElementById('dev-todos').onclick=()=>{m.querySelectorAll('#dev-lista input').forEach(i=>i.checked=true);contarDevolucion();};
+  document.getElementById('dev-cond').onclick=()=>{m.querySelectorAll('#dev-lista input').forEach(i=>i.checked=grupo.find(x=>x.id===i.value)?.recurso==='conductor');contarDevolucion();};
+  contarDevolucion();
+  m.classList.add('open');
+}
+function contarDevolucion(){
+  const n=document.querySelectorAll('#dev-lista input:checked').length,b=document.getElementById('dev-ok');
+  b.disabled=!n;b.textContent=n?`Devolver ${n}`:'Marca al menos uno';
+}
+async function confirmarDevolucionParcial(){
+  const ids=[...document.querySelectorAll('#dev-lista input:checked')].map(i=>i.value);if(!ids.length)return;
+  cerrarModal('modal-devolver');await ejecutarDevolucion(ids);
+}
+async function ejecutarDevolucion(ids){
   const{error}=await db.from('prestamos_regionales').update({devuelto_en:new Date().toISOString(),devuelto_por:USER_EMAIL,fecha_fin:hoy()}).in('id',ids);
   if(error){toast('Error: '+error.message,true);return;}
-  toast('Préstamo devuelto ✓');await cargarPaginaPrestamos();refrescarTrasPrestamo();
+  toast(ids.length>1?`${ids.length} devueltos ✓`:'Préstamo devuelto ✓');await cargarPaginaPrestamos();refrescarTrasPrestamo();
 }
 async function cambiarFinPrestamo(id){
   const p=_prLista.find(x=>x.id===id);if(!p)return;
