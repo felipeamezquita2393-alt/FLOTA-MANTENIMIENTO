@@ -171,6 +171,15 @@ body.solo-consulta [onclick*="asignarReemplazo("],body.solo-consulta [onclick*="
 .dev-lista{border:1px solid var(--border);border-radius:8px;padding:4px;max-height:320px;overflow:auto}
 .dev-item{display:flex;gap:10px;align-items:center;font-weight:400;font-size:13px;padding:8px;border-radius:6px;cursor:pointer;margin:0}
 .dev-item:hover{background:var(--bg2,#F5F7FB)}
+.sal-filtros{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 12px}
+.sal-resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;margin-bottom:16px}
+.sal-resumen .card{overflow-x:auto}
+.sal-resumen .card{margin:0}
+.sal-mini{width:100%;border-collapse:collapse;font-size:12px}
+.sal-mini th{text-align:left;font-size:10px;color:var(--text3);text-transform:uppercase;font-weight:600;padding:4px 6px;border-bottom:1px solid var(--border)}
+.sal-mini td{padding:5px 6px;border-bottom:1px solid var(--border);white-space:nowrap}
+.sal-mini td:first-child{white-space:normal;min-width:90px}
+.sal-mini tr:hover td{background:var(--bg2,#F5F7FB)}
 </style>
 <base target="_blank">
 </head>
@@ -1104,6 +1113,7 @@ body.solo-consulta [onclick*="asignarReemplazo("],body.solo-consulta [onclick*="
     <div class="snav-item" data-page="novedades" onclick="ir('novedades')"><span>Op. con novedad</span><span class="badge b-amber" id="badge-nov" style="display:none"></span></div>
     <div class="snav-item" data-page="alertas" onclick="ir('alertas')"><span>Alertas</span><span class="badge b-amber" id="badge-alertas" style="display:none"></span></div>
     <div class="snav-item" data-page="historial" onclick="ir('historial')"><span>Historial</span></div>
+    <div class="snav-item" data-page="salidas" onclick="ir('salidas')"><span>🔧 Salidas a mantenimiento</span></div>
     <div class="snav-item" data-page="flota" onclick="ir('flota')"><span>Flota completa</span></div>
     <div class="snav-item" data-page="prestamos" onclick="ir('prestamos')"><span>🔁 Préstamos</span><span class="badge b-blue" id="badge-prest" style="display:none"></span></div>
     <div class="snav-item" data-page="insp-vh" id="nav-insp-vh" style="display:none" onclick="abrirBPMVehiculo()"><span>🚚 Inspección BPM vehículo</span></div>
@@ -1407,6 +1417,47 @@ body.solo-consulta [onclick*="asignarReemplazo("],body.solo-consulta [onclick*="
           <tbody id="alertas-body"><tr><td colspan="7" class="loading"><div class="spinner"></div></td></tr></tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <!-- SALIDAS A MANTENIMIENTO -->
+    <div id="page-salidas" class="page">
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Salidas a mantenimiento</span>
+          <div style="display:flex;gap:6px"><button class="btn btn-sm" onclick="limpiarSalidas()">Limpiar</button><button class="btn btn-sm" onclick="exportarSalidas()">⬇ Excel</button></div></div>
+        <div class="sal-filtros">
+          <div class="field"><label>Periodo</label><select id="sal-modo" onchange="modoPeriodoSal();cargarSalidas()"><option value="mes">Un mes</option><option value="rango">Entre fechas</option><option value="anio">Un año</option><option value="todo">Todo</option></select></div>
+          <div class="field" id="sal-mes-f"><label>Mes</label><input type="month" id="sal-mes" onchange="cargarSalidas()"></div>
+          <div class="field" id="sal-anio-f" style="display:none"><label>Año</label><select id="sal-anio" onchange="cargarSalidas()"></select></div>
+          <div class="field" id="sal-desde-f" style="display:none"><label>Desde</label><input type="date" id="sal-desde" onchange="cargarSalidas()"></div>
+          <div class="field" id="sal-hasta-f" style="display:none"><label>Hasta</label><input type="date" id="sal-hasta" onchange="cargarSalidas()"></div>
+          <div class="field"><label>Regional</label><select id="sal-reg" onchange="cargarSalidas()"></select></div>
+          <div class="field"><label>Taller</label><select id="sal-taller" onchange="cargarSalidas()"></select></div>
+          <div class="field"><label>Placa</label><input id="sal-placa" list="sal-placas-dl" autocomplete="off" placeholder="Todas" style="text-transform:uppercase" oninput="pintarSalidas()"><datalist id="sal-placas-dl"></datalist></div>
+          <div class="field"><label>Tipo</label><select id="sal-tipo" onchange="cargarSalidas()"><option value="">Todos</option><option value="preventivo">Preventivo</option><option value="correctivo">Correctivo</option><option value="siniestro">Siniestro</option></select></div>
+          <div class="field"><label>Estado</label><select id="sal-estado" onchange="pintarSalidas()"><option value="">Todas</option><option value="taller">En taller ahora</option><option value="fin">Finalizadas</option></select></div>
+          <div class="field"><label>Reemplazo</label><select id="sal-reem" onchange="pintarSalidas()"><option value="">Todas</option><option value="con">Con reemplazo</option><option value="sin">Sin reemplazo</option><option value="parcial">Reemplazo parcial</option></select></div>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><div class="metric-label">Salidas a mantenimiento</div><div class="metric-val" id="sal-k-n">—</div><div class="metric-sub" id="sal-k-n-sub"></div></div>
+        <div class="metric"><div class="metric-label">Vehículos distintos</div><div class="metric-val" id="sal-k-v">—</div><div class="metric-sub">que salieron al menos una vez</div></div>
+        <div class="metric"><div class="metric-label">Siguen en taller</div><div class="metric-val" id="sal-k-t">—</div><div class="metric-sub">de las salidas filtradas</div></div>
+        <div class="metric"><div class="metric-label">Días promedio en taller</div><div class="metric-val" id="sal-k-d">—</div><div class="metric-sub" id="sal-k-c-sub">Costo: <b id="sal-k-c">—</b></div></div>
+        <div class="metric"><div class="metric-label">Con reemplazo</div><div class="metric-val" id="sal-k-r">—</div><div class="metric-sub" id="sal-k-r-sub"></div></div>
+        <div class="metric"><div class="metric-label">Días cubiertos con reemplazo</div><div class="metric-val" style="color:var(--green,#1E8E3E)" id="sal-k-rd">—</div><div class="metric-sub">suma de todas las salidas</div></div>
+        <div class="metric"><div class="metric-label">Días por fuera sin reemplazo</div><div class="metric-val" style="color:var(--red,#C62828)" id="sal-k-sd">—</div><div class="metric-sub" id="sal-k-sd-sub"></div></div>
+      </div>
+      <div class="sal-resumen">
+        <div class="card"><div class="card-title" style="margin-bottom:8px">Por taller <span style="font-weight:400;font-size:11px;color:var(--text3)">· toca uno para filtrar</span></div><div id="sal-por-taller"></div></div>
+        <div class="card"><div class="card-title" style="margin-bottom:8px">Por mes</div><div id="sal-por-mes"></div></div>
+        <div class="card"><div class="card-title" style="margin-bottom:8px">Placas que más salen <span style="font-weight:400;font-size:11px;color:var(--text3)">· top 10</span></div><div id="sal-por-placa"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-hdr"><span class="card-title">Detalle</span><span id="sal-count" style="font-size:12px;color:var(--text2)"></span></div>
+        <div class="tbl-wrap"><table><thead><tr>
+          <th>Placa</th><th>Regional</th><th>Taller</th><th>Trabajo</th><th>Tipo</th><th>Entrada</th><th>Salida</th><th style="text-align:center">Días</th><th>Estado</th><th>Reemplazo</th><th style="text-align:center">Días con<br>reemplazo</th><th style="text-align:center">Días sin<br>reemplazo</th><th style="text-align:right">Costo</th>
+        </tr></thead><tbody id="sal-body"></tbody></table></div>
       </div>
     </div>
 
@@ -2558,7 +2609,7 @@ const PAGINAS_ROL={
   gerencia:['dashboard','gerencial','checklists','criticidad'],
   gestion_humana:['conductores','auditorias','bpm','rotacion','ausentismo','reportes'],
   auxiliar_operaciones:['dashboard','disponibilidad','checklists','flota','documentos','conductores','insp-vh'],
-  mantenimiento:['dashboard','checklists','criticidad','fuera','novedades','alertas','flota'],
+  mantenimiento:['dashboard','checklists','criticidad','fuera','novedades','alertas','flota','salidas'],
 };
 function puedePagina(pg){const l=PAGINAS_USUARIO||PAGINAS_ROL[USER_ROL];return!l||l.includes(pg);}
 function aplicarMenuRol(){
@@ -2624,6 +2675,7 @@ function ir(page){
   if(page==='entrada')prepEntrada();
   if(page==='retorno')prepRetorno();
   if(page==='flota')cargarFlota();
+  if(page==='salidas')abrirSalidas();
   if(page==='prestamos')cargarPaginaPrestamos();
   if(page==='usuarios')abrirUsuarios();
   if(page==='disponibilidad')cargarDispDetalle();
@@ -2848,6 +2900,186 @@ async function cambiarClaveAdmin(){
   if(prompt('Escríbela otra vez para confirmar')!==nueva){toast('No coinciden',true);return;}
   try{await rpcAdmin('admin_cambiar_clave_admin',{p_nueva:nueva});_admClave=nueva;toast('Clave de administración cambiada ✓');}
   catch(e){toast('Error: '+e.message,true);}
+}
+
+// ══ SALIDAS A MANTENIMIENTO (todas las entradas a taller, con filtros) ══════════
+let _salData=[],_salIni=false;
+const mesActual=()=>new Date().toLocaleDateString('en-CA').slice(0,7);
+async function abrirSalidas(){
+  if(!_salIni){
+    _salIni=true;
+    document.getElementById('sal-mes').value=mesActual();
+    const sr=document.getElementById('sal-reg');
+    if(verTodas()){sr.innerHTML='<option value="">Todas las regionales</option>'+regionales.map(r=>`<option value="${r.id}">${esc(r.nombre)}</option>`).join('');}
+    else{sr.innerHTML=`<option value="">${esc(rNombre(REGIONAL_ID))}</option>`;sr.disabled=true;}
+    const{data:tal}=await db.from('talleres').select('id,nombre,regional_id').order('nombre');
+    document.getElementById('sal-taller').innerHTML='<option value="">Todos los talleres</option>'+(tal||[]).map(t=>`<option value="${t.id}">${esc(t.nombre)}${verTodas()&&t.regional_id?' · '+esc(rNombre(t.regional_id)):''}</option>`).join('');
+    let qv=db.from('vehiculos').select('placa').eq('activo',true).order('placa');
+    if(REGIONAL_ID)qv=qv.eq('regional_id',REGIONAL_ID);
+    const{data:vs}=await qv;
+    document.getElementById('sal-placas-dl').innerHTML=[...new Set((vs||[]).map(v=>v.placa))].map(p=>`<option value="${esc(p)}">`).join('');
+  }
+  modoPeriodoSal();
+  cargarSalidas();
+}
+function modoPeriodoSal(){
+  const m=document.getElementById('sal-modo').value;
+  document.getElementById('sal-mes-f').style.display=m==='mes'?'':'none';
+  document.getElementById('sal-anio-f').style.display=m==='anio'?'':'none';
+  ['sal-desde-f','sal-hasta-f'].forEach(id=>document.getElementById(id).style.display=m==='rango'?'':'none');
+  if(m==='anio'&&!document.getElementById('sal-anio').options.length){
+    const y=new Date().getFullYear();for(let a=y;a>=y-4;a--)document.getElementById('sal-anio').add(new Option(a,a));
+  }
+}
+function periodoSal(){
+  const m=document.getElementById('sal-modo').value;
+  if(m==='mes'){const v=document.getElementById('sal-mes').value||mesActual();const[y,mm]=v.split('-').map(Number);
+    return{desde:`${v}-01`,hasta:new Date(y,mm,0).toLocaleDateString('en-CA'),txt:new Date(y,mm-1,1).toLocaleDateString('es-CO',{month:'long',year:'numeric'})};}
+  if(m==='anio'){const y=document.getElementById('sal-anio').value;return{desde:`${y}-01-01`,hasta:`${y}-12-31`,txt:'año '+y};}
+  if(m==='todo')return{desde:null,hasta:null,txt:'todo el historial'};
+  const d=document.getElementById('sal-desde').value||null,h=document.getElementById('sal-hasta').value||null;
+  return{desde:d,hasta:h,txt:`${d?fmtF(d):'el inicio'} a ${h?fmtF(h):'hoy'}`};
+}
+async function cargarSalidas(){
+  const tb=document.getElementById('sal-body');
+  tb.innerHTML='<tr><td colspan="13" class="loading"><div class="spinner"></div></td></tr>';
+  try{
+    const per=periodoSal();
+    if(per.desde&&per.hasta&&per.desde>per.hasta){toast('La fecha "Desde" es posterior a "Hasta"',true);return;}
+    const reg=document.getElementById('sal-reg').value,tal=document.getElementById('sal-taller').value,tipo=document.getElementById('sal-tipo').value;
+    await cargarPrestamos();
+    const filas=[];
+    for(let pag=0;pag<20;pag++){   // de a 1.000 (límite de la base por consulta)
+      let q=db.from('eventos_mantenimiento').select('id,vehiculo_id,fecha_entrada,hora_entrada,fecha_salida,hora_salida,dias_en_taller,costo,descripcion_trabajo,tipo,estado,prioridad,perdida_total,regional_id,taller_id,vehiculos(id,placa,tipo,figura),talleres(id,nombre),tipos_mantenimiento(nombre)')
+        .order('fecha_entrada',{ascending:false}).range(pag*1000,pag*1000+999);
+      if(per.desde)q=q.gte('fecha_entrada',per.desde);
+      if(per.hasta)q=q.lte('fecha_entrada',per.hasta);
+      if(reg)q=q.eq('regional_id',reg);else q=qRegVh(q);
+      if(tal)q=q.eq('taller_id',tal);
+      if(tipo)q=q.eq('tipo',tipo);
+      const{data,error}=await q;if(error)throw error;
+      filas.push(...(data||[]));if(!data||data.length<1000)break;
+    }
+    await reemplazosDeSalidas(filas);
+    _salData=filas;
+    pintarSalidas();
+  }catch(e){tb.innerHTML=`<tr><td colspan="13" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
+}
+// Reemplazos de cada salida: placa(s) que cubrieron y días con / sin reemplazo
+async function reemplazosDeSalidas(evs){
+  evs.forEach(e=>{e._reem=[];});
+  const vhIds=[...new Set(evs.map(e=>e.vehiculo_id).filter(Boolean))];
+  const rr=[];
+  for(let i=0;i<vhIds.length;i+=150){
+    const{data,error}=await db.from('reemplazos_activos')
+      .select('id,titular_id,reemplazo_id,evento_id,fecha_inicio,fecha_fin,activo,motivo,vehiculos!reemplazos_activos_reemplazo_id_fkey(placa,es_tercero)')
+      .in('titular_id',vhIds.slice(i,i+150));
+    if(error){console.warn('reemplazos',error);continue;}
+    rr.push(...(data||[]));
+  }
+  const porId={};evs.forEach(e=>porId[e.id]=e);
+  rr.forEach(r=>{
+    let ev=r.evento_id&&porId[r.evento_id];
+    if(!ev&&!r.evento_id&&r.fecha_inicio)   // reemplazos antiguos sin evento: la salida de ese carro cuyas fechas lo contengan
+      ev=evs.find(e=>e.vehiculo_id===r.titular_id&&e.fecha_entrada<=r.fecha_inicio&&(!e.fecha_salida||r.fecha_inicio<=e.fecha_salida));
+    if(ev)ev._reem.push(r);
+  });
+  evs.forEach(e=>{
+    const fin=e.fecha_salida||hoy();
+    e._reem.sort((a,b)=>(a.fecha_inicio||'').localeCompare(b.fecha_inicio||''));
+    const tramos=e._reem.map(r=>{const a=r.fecha_inicio&&r.fecha_inicio>e.fecha_entrada?r.fecha_inicio:e.fecha_entrada;
+      let b=r.fecha_fin||fin;if(b>fin)b=fin;return[a,b<a?a:b];});
+    let cub=0,hasta=null;   // unión de tramos (pudo tener 2 reemplazos seguidos)
+    tramos.forEach(([a,b])=>{if(hasta&&a<hasta)a=hasta;if(b>a){cub+=diasEntre(a,b);hasta=b;}});
+    const tot=diasSal(e);cub=Math.min(cub,tot);
+    e._reemDias=cub;e._sinDias=e._reem.length?Math.max(0,tot-cub):tot;
+    e._reemEst=!e._reem.length?'sin':(e._sinDias>0?'parcial':'con');
+    e._reemPlacas=[...new Set(e._reem.map(r=>r.vehiculos?.placa?(r.vehiculos.placa+(r.vehiculos.es_tercero?' (tercero)':'')):(r.motivo?'Tercero: '+r.motivo:'Tercero')))];
+  });
+}
+const REEM_TXT={con:'Reemplazado',parcial:'Reemplazo parcial',sin:'Sin reemplazo'};
+const diasSal=e=>e.fecha_salida?(e.dias_en_taller??Math.max(0,diasEntre(e.fecha_entrada,e.fecha_salida))):Math.max(0,diasEntre(e.fecha_entrada,hoy()));
+const enTallerSal=e=>!e.fecha_salida&&e.estado!=='cerrado'&&e.estado!=='finalizado';
+function salidasFiltradas(){
+  const pl=normPlaca(document.getElementById('sal-placa').value),est=document.getElementById('sal-estado').value,rm=document.getElementById('sal-reem').value;
+  return _salData.filter(e=>(!pl||normPlaca(e.vehiculos?.placa).includes(pl))&&(!est||(est==='taller'?enTallerSal(e):!enTallerSal(e)))
+    &&(!rm||(rm==='con'?e._reemEst!=='sin':e._reemEst===rm)));
+}
+function pintarSalidas(){
+  const l=salidasFiltradas(),tb=document.getElementById('sal-body');
+  const fmt$=n=>'$'+Math.round(n).toLocaleString('es-CO');
+  const conDias=l.map(diasSal),costo=l.reduce((a,e)=>a+(Number(e.costo)||0),0);
+  document.getElementById('sal-k-n').textContent=l.length;
+  document.getElementById('sal-k-n-sub').textContent=periodoSal().txt;
+  document.getElementById('sal-k-v').textContent=new Set(l.map(e=>e.vehiculo_id)).size;
+  document.getElementById('sal-k-t').textContent=l.filter(enTallerSal).length;
+  document.getElementById('sal-k-d').textContent=conDias.length?(Math.round(conDias.reduce((a,b)=>a+b,0)/conDias.length*10)/10):'—';
+  document.getElementById('sal-k-c').textContent=costo?fmt$(costo):'—';
+  const nR=l.filter(e=>e._reemEst!=='sin').length,dR=l.reduce((a,e)=>a+(e._reemDias||0),0),dS=l.reduce((a,e)=>a+(e._sinDias||0),0);
+  document.getElementById('sal-k-r').textContent=l.length?`${nR} de ${l.length}`:'—';
+  document.getElementById('sal-k-r-sub').textContent=l.length?`${Math.round(nR/l.length*100)}% · ${l.filter(e=>e._reemEst==='parcial').length} parcial(es)`:'';
+  document.getElementById('sal-k-rd').textContent=l.length?dR:'—';
+  document.getElementById('sal-k-sd').textContent=l.length?dS:'—';
+  document.getElementById('sal-k-sd-sub').textContent=(dR+dS)?`${Math.round(dS/(dR+dS)*100)}% del tiempo en taller sin cubrir`:'';
+  // Resúmenes
+  const agrupa=(key,nom)=>{const m={};l.forEach(e=>{const k=key(e);const x=m[k]??={nom:nom(e),n:0,dias:0,costo:0,vh:new Set()};x.n++;x.dias+=diasSal(e);x.costo+=Number(e.costo)||0;x.vh.add(e.vehiculo_id);x.nr=(x.nr||0)+(e._reemEst!=='sin'?1:0);x.sin=(x.sin||0)+(e._sinDias||0);});return Object.values(m);};
+  const porTaller=agrupa(e=>e.talleres?.id||'-',e=>e.talleres?.nombre||'Sin taller').sort((a,b)=>b.n-a.n);
+  const porMes=agrupa(e=>e.fecha_entrada.slice(0,7),e=>e.fecha_entrada.slice(0,7)).sort((a,b)=>b.nom.localeCompare(a.nom));
+  const porPlaca=agrupa(e=>e.vehiculo_id,e=>e.vehiculos?.placa||'—').sort((a,b)=>b.n-a.n||b.dias-a.dias).slice(0,10);
+  const maxT=Math.max(1,...porTaller.map(x=>x.n)),maxM=Math.max(1,...porMes.map(x=>x.n));
+  const barra=(n,max,col)=>`<div style="height:8px;background:var(--bg2,#EEF1F6);border-radius:4px;overflow:hidden;min-width:60px"><div style="height:100%;width:${Math.round(n/max*100)}%;background:${col}"></div></div>`;
+  document.getElementById('sal-por-taller').innerHTML=porTaller.length?`<table class="sal-mini"><tr><th>Taller</th><th style="width:24%"></th><th>Salidas</th><th>Días prom.</th><th>Con reempl.</th><th>Costo</th></tr>${porTaller.map(x=>`<tr style="cursor:pointer" onclick="filtrarTallerSal('${escJs(x.nom)}')"><td>${esc(x.nom)}</td><td>${barra(x.n,maxT,'#2E6FD0')}</td><td><b>${x.n}</b></td><td>${Math.round(x.dias/x.n*10)/10}</td><td>${Math.round(x.nr/x.n*100)}%</td><td>${x.costo?fmt$(x.costo):'—'}</td></tr>`).join('')}</table>`:'<div class="empty">Sin datos</div>';
+  const nomMes=k=>{const[y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('es-CO',{month:'short',year:'numeric'});};
+  document.getElementById('sal-por-mes').innerHTML=porMes.length?`<table class="sal-mini"><tr><th>Mes</th><th style="width:40%"></th><th>Salidas</th><th>Vehículos</th></tr>${porMes.map(x=>`<tr><td>${nomMes(x.nom)}</td><td>${barra(x.n,maxM,'#BA7517')}</td><td><b>${x.n}</b></td><td>${x.vh.size}</td></tr>`).join('')}</table>`:'<div class="empty">Sin datos</div>';
+  document.getElementById('sal-por-placa').innerHTML=porPlaca.length?`<table class="sal-mini"><tr><th>Placa</th><th>Salidas</th><th>Días en taller</th><th>Sin reemplazo</th><th>Costo</th></tr>${porPlaca.map(x=>`<tr style="cursor:pointer" onclick="document.getElementById('sal-placa').value='${escJs(x.nom)}';pintarSalidas()"><td><b>${esc(x.nom)}</b></td><td>${x.n}</td><td>${x.dias}</td><td style="${x.sin?'color:var(--red,#C62828);font-weight:600':''}">${x.sin?x.sin+(x.sin===1?' día':' días'):'—'}</td><td>${x.costo?fmt$(x.costo):'—'}</td></tr>`).join('')}</table>`:'<div class="empty">Sin datos</div>';
+  document.getElementById('sal-count').textContent=`${l.length} salida(s)`;
+  if(!l.length){tb.innerHTML='<tr><td colspan="13" class="empty">Ninguna salida a mantenimiento con estos filtros</td></tr>';return;}
+  const TIPO={preventivo:'b-blue',correctivo:'b-amber',siniestro:'b-red'};
+  tb.innerHTML=l.map(e=>`<tr>
+    <td style="font-weight:600">${esc(e.vehiculos?.placa||'—')} ${e.vehiculo_id?etqVh(e.vehiculo_id):''}</td>
+    <td style="font-size:12px">${esc(rNombre(e.regional_id))}</td>
+    <td style="font-size:12px">${esc(e.talleres?.nombre||'—')}</td>
+    <td style="font-size:12px">${esc(e.tipos_mantenimiento?.nombre||'—')}${e.descripcion_trabajo?`<div style="font-size:11px;color:var(--text3);max-width:260px">${esc(e.descripcion_trabajo)}</div>`:''}</td>
+    <td>${e.tipo?`<span class="badge ${TIPO[e.tipo]||'b-gray'}">${esc(e.tipo)}</span>`:'—'}${e.perdida_total?' <span class="badge b-red">Pérdida total</span>':''}</td>
+    <td style="font-size:12px;white-space:nowrap">${fmtF(e.fecha_entrada)}${e.hora_entrada?`<div style="font-size:10px;color:var(--text3)">${esc(e.hora_entrada.slice(0,5))}</div>`:''}</td>
+    <td style="font-size:12px;white-space:nowrap">${e.fecha_salida?fmtF(e.fecha_salida):'—'}${e.hora_salida?`<div style="font-size:10px;color:var(--text3)">${esc(e.hora_salida.slice(0,5))}</div>`:''}</td>
+    <td style="text-align:center">${diasSal(e)}</td>
+    <td>${enTallerSal(e)?'<span class="badge b-amber">En taller</span>':'<span class="badge b-green">Finalizada</span>'}</td>
+    <td style="font-size:12px">${e._reemEst==='sin'?'<span class="badge b-red">Sin reemplazo</span>':`<span class="badge ${e._reemEst==='con'?'b-green':'b-amber'}">${REEM_TXT[e._reemEst]}</span><div style="font-weight:600;margin-top:2px">${e._reemPlacas.map(esc).join(' → ')}</div>`}</td>
+    <td style="text-align:center;color:var(--green,#1E8E3E);font-weight:600">${e._reemEst==='sin'?'—':e._reemDias}</td>
+    <td style="text-align:center;${e._sinDias?'color:var(--red,#C62828);font-weight:600':''}">${e._sinDias||'—'}</td>
+    <td style="text-align:right;font-size:12px">${e.costo?fmt$(Number(e.costo)):'—'}</td></tr>`).join('');
+}
+function filtrarTallerSal(nom){
+  const s=document.getElementById('sal-taller');const o=[...s.options].find(o=>o.text.split(' · ')[0]===nom);
+  if(o){s.value=o.value;cargarSalidas();}
+}
+function limpiarSalidas(){
+  document.getElementById('sal-modo').value='mes';document.getElementById('sal-mes').value=mesActual();
+  ['sal-placa','sal-tipo','sal-estado','sal-taller','sal-reem'].forEach(id=>document.getElementById(id).value='');
+  if(verTodas())document.getElementById('sal-reg').value='';
+  modoPeriodoSal();cargarSalidas();
+}
+function exportarSalidas(){
+  const l=salidasFiltradas();if(!l.length){toast('No hay salidas para exportar',true);return;}
+  const filas=l.map(e=>({'Placa':e.vehiculos?.placa||'','Regional':rNombre(e.regional_id),'Taller':e.talleres?.nombre||'','Trabajo':e.tipos_mantenimiento?.nombre||'',
+    'Descripción':e.descripcion_trabajo||'','Tipo':e.tipo||'','Prioridad':e.prioridad||'','Entrada':e.fecha_entrada,'Hora entrada':e.hora_entrada||'',
+    'Salida':e.fecha_salida||'','Hora salida':e.hora_salida||'','Días en taller':diasSal(e),'Estado':enTallerSal(e)?'En taller':'Finalizada',
+    'Reemplazo':REEM_TXT[e._reemEst]||'','Vehículo de reemplazo':(e._reemPlacas||[]).join(' → '),
+    'Inicio reemplazo':(e._reem||[]).map(r=>r.fecha_inicio||'').filter(Boolean).join(' / '),'Fin reemplazo':(e._reem||[]).map(r=>r.fecha_fin||(r.activo?'Activo':'')).join(' / '),
+    'Días con reemplazo':e._reemEst==='sin'?0:e._reemDias,'Días sin reemplazo':e._sinDias||0,
+    'Pérdida total':e.perdida_total?'Sí':'','Costo':Number(e.costo)||''}));
+  const agr=key=>{const m={};l.forEach(e=>{const k=key(e);const x=m[k]??={k,Salidas:0,dias:0,Costo:0,vh:new Set()};x.Salidas++;x.dias+=diasSal(e);x.Costo+=Number(e.costo)||0;x.vh.add(e.vehiculo_id);x.nr=(x.nr||0)+(e._reemEst!=='sin'?1:0);x.dr=(x.dr||0)+(e._reemDias||0);x.ds=(x.ds||0)+(e._sinDias||0);});
+    return Object.values(m).map(x=>({'':x.k,'Salidas':x.Salidas,'Vehículos':x.vh.size,'Días promedio':Math.round(x.dias/x.Salidas*10)/10,'Con reemplazo':x.nr,'Sin reemplazo':x.Salidas-x.nr,'Días con reemplazo':x.dr,'Días sin reemplazo':x.ds,'Costo':x.Costo||''}));};
+  const ren=(arr,col)=>arr.map(o=>{const{['']:k,...r}=o;return{[col]:k,...r};});
+  const wb=XLSX.utils.book_new();
+  const hoja=(n,f)=>{const ws=XLSX.utils.json_to_sheet(f);ws['!cols']=Object.keys(f[0]).map(k=>({wch:Math.min(50,Math.max(10,k.length+2,...f.slice(0,200).map(r=>String(r[k]??'').length+2)))}));XLSX.utils.book_append_sheet(wb,ws,n);};
+  hoja('Salidas',filas);
+  hoja('Por taller',ren(agr(e=>e.talleres?.nombre||'Sin taller'),'Taller').sort((a,b)=>b.Salidas-a.Salidas));
+  hoja('Por mes',ren(agr(e=>e.fecha_entrada.slice(0,7)),'Mes').sort((a,b)=>String(b.Mes).localeCompare(a.Mes)));
+  hoja('Por placa',ren(agr(e=>e.vehiculos?.placa||'—'),'Placa').sort((a,b)=>b.Salidas-a.Salidas));
+  const pl=normPlaca(document.getElementById('sal-placa').value),per=periodoSal();
+  XLSX.writeFile(wb,`Salidas_mantenimiento${pl?'_'+pl:''}_${slugRep(per.txt)}.xlsx`);
 }
 
 // ══ PRÉSTAMOS ENTRE REGIONALES ═════════════════════════════════════
