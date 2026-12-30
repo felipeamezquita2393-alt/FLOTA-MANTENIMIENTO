@@ -2600,6 +2600,29 @@ function bUrg(u){return{venc:'<span class="badge b-red">Vencida</span>',prox:'<s
 function toast(msg,err=false){const t=document.getElementById('toast');t.textContent=msg;t.style.background=err?'#A32D2D':'#1a1a18';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
 function cerrarModal(id){document.getElementById(id).classList.remove('open');}
 
+// ── Guardados verificados ──
+// Lanza un error si la base rechaza la operación (supabase-js no lo lanza por sí solo)
+async function exigir(q,ctx){
+  const{data,error}=await q;
+  if(error)throw new Error((ctx?ctx+': ':'')+error.message);
+  return data;
+}
+// Además exige que se haya modificado al menos una fila: un permiso (RLS) puede bloquear el cambio sin devolver error
+async function exigirFila(q,ctx){
+  const data=await exigir(q.select('id'),ctx);
+  if(!data?.length)throw new Error((ctx?ctx+': ':'')+'la base de datos no aplicó el cambio (revisa tus permisos)');
+  return data;
+}
+// Igual que la consulta normal ({error}), pero si no se modifica ninguna fila devuelve un error
+async function verif(q,col='id'){
+  const r=await q.select(col);
+  if(!r.error&&!r.data?.length)r.error={message:'la base de datos no aplicó el cambio (revisa tus permisos)'};
+  return r;
+}
+// Para pasos secundarios: si falla, guarda el aviso en la lista en vez de detener el proceso
+async function intentar(promesa,avisos){try{await promesa;return true;}catch(e){avisos.push(e.message);return false;}}
+function avisarParcial(titulo,avisos){alert(titulo+'\n\n• '+avisos.join('\n• '));}
+
 // ── Auth ──
 let GH_TODAS=false; // gestión humana sin regional asignada = todas las regionales
 function verTodas(){return USER_ROL==='gerente'||USER_ROL==='gerencia'||USER_ROL==='mantenimiento'||(USER_ROL==='gestion_humana'&&GH_TODAS);}
@@ -3287,7 +3310,7 @@ async function confirmarDevolucionParcial(){
   cerrarModal('modal-devolver');await ejecutarDevolucion(ids);
 }
 async function ejecutarDevolucion(ids){
-  const{error}=await db.from('prestamos_regionales').update({devuelto_en:new Date().toISOString(),devuelto_por:USER_EMAIL,fecha_fin:hoy()}).in('id',ids);
+  const{error}=await verif(db.from('prestamos_regionales').update({devuelto_en:new Date().toISOString(),devuelto_por:USER_EMAIL,fecha_fin:hoy()}).in('id',ids));
   if(error){toast('Error: '+error.message,true);return;}
   toast(ids.length>1?`${ids.length} devueltos ✓`:'Préstamo devuelto ✓');await cargarPaginaPrestamos();refrescarTrasPrestamo();
 }
@@ -3299,7 +3322,7 @@ async function cambiarFinPrestamo(id){
   if(f&&!/^\d{4}-\d{2}-\d{2}$/.test(f)){toast('Escribe la fecha como AAAA-MM-DD',true);return;}
   if(f&&f<p.fecha_inicio){toast('La fecha fin no puede ser anterior al inicio',true);return;}
   const ids=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&!x.devuelto_en).map(x=>x.id):[id];
-  const{error}=await db.from('prestamos_regionales').update({fecha_fin:f}).in('id',ids);
+  const{error}=await verif(db.from('prestamos_regionales').update({fecha_fin:f}).in('id',ids));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Fecha actualizada ✓');await cargarPaginaPrestamos();refrescarTrasPrestamo();
 }
@@ -3307,7 +3330,7 @@ async function anularPrestamo(id){
   const p=_prLista.find(x=>x.id===id);if(!p)return;
   if(!confirm(`¿Anular el préstamo programado de ${nombrePrest(p)}? Se borra porque aún no ha empezado.`))return;
   const ids=p.grupo?_prLista.filter(x=>x.grupo===p.grupo&&estPrest(x)==='programado').map(x=>x.id):[id];
-  const{error}=await db.from('prestamos_regionales').delete().in('id',ids);
+  const{error}=await verif(db.from('prestamos_regionales').delete().in('id',ids));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Préstamo anulado');await cargarPaginaPrestamos();refrescarTrasPrestamo();
 }
@@ -3400,7 +3423,6 @@ async function cargarKPIs(){
     let qr=db.from('reemplazos_activos').select('reemplazo_id,regional_id').eq('activo',true);
     if(REGIONAL_ID)qr=qr.eq('regional_id',REGIONAL_ID);
     const{data:reemps}=await qr;
-    const reempSet=new Set((reemps||[]).map(r=>r.reemplazo_id));
 
     // Terceros activos (ahora en tabla vehiculos con es_tercero=true)
     // Solo contar terceros con figura=titular (los backup ya cuentan en bkAct si están asignados)
@@ -3421,7 +3443,7 @@ async function cargarKPIs(){
     });
 
     // Backups activos como reemplazo
-    const bkAct=reempSet.size;
+    const bkAct=contarCubiertos(reemps,vhsById);
 
     // Cupo = titulares requeridos (configurable por regional)
     // Préstamos: la regional que presta saca el vehículo de su meta; la que recibe la sube si es refuerzo
@@ -3445,7 +3467,7 @@ async function cargarKPIs(){
     document.getElementById('k-bk').textContent=bkAct+tcAct;
     document.getElementById('k-tc').textContent=tcAct;
 
-    await cargarDispRegionales(noRemolques,remMap,reempSet,terc||[]);
+    await cargarDispRegionales(noRemolques,remMap,reemps||[],terc||[]);
   }catch(e){
     console.error('KPIs:',e.message);
     document.getElementById('k-pct').textContent='Err';
@@ -3453,7 +3475,7 @@ async function cargarKPIs(){
   }
 }
 
-async function cargarDispRegionales(noRemolques,remMap,reempSet,terc){
+async function cargarDispRegionales(noRemolques,remMap,reemps,terc){
   const el=document.getElementById('reg-disp-list');
   const regsShow=REGIONAL_ID?regionales.filter(r=>r.id===REGIONAL_ID):regionales;
   el.innerHTML='<div class="card-hdr" style="margin-bottom:12px"><span class="card-title">Disponibilidad por regional</span></div>'+
@@ -3468,8 +3490,9 @@ async function cargarDispRegionales(noRemolques,remMap,reempSet,terc){
       if(v.estado!=='disponible' || remFuera){titFuera++;}
       else{titOp++;}
     });
-    const bkR=[...reempSet].filter(id=>vhsR.find(v=>v.id===id)).length;
-    const tcR=(terc||[]).filter(t=>t.regional_id===r.id).length;
+    // Mismo criterio que los indicadores de arriba: los terceros de respaldo solo cuentan si están cubriendo a un titular
+    const bkR=contarCubiertos(reemps,_vhsByIdKPI,r.id);
+    const tcR=(terc||[]).filter(t=>t.regional_id===r.id&&t.figura==='titular').length;
     const op=titOp+bkR+tcR;
     const ajR=ajusteCupoVh(r.id,_vhsByIdKPI);
     const cupo=Math.max(0,(r.cupo_requerido||0)+ajR.entraRef-ajR.sale);
@@ -3532,6 +3555,7 @@ async function cargarChecklists(){
     let qc=db.from('checklists').select('*,vehiculos(placa,tipo)').eq('fecha',fecha).order('created_at',{ascending:false});
     if(REGIONAL_ID)qc=qc.eq('regional_id',REGIONAL_ID);
     const{data:cls,error}=await qc;if(error)throw error;
+    _clPorId=new Map((cls||[]).map(c=>[String(c.id),c]));
     document.getElementById('cl-count').textContent=`${(cls||[]).length} registros`;
     if(!cls?.length){tb.innerHTML='<tr><td colspan="8" class="empty">Sin checklists para esta fecha</td></tr>';}
     else{
@@ -3545,7 +3569,7 @@ async function cargarChecklists(){
           <td>${esc(c.combustible||'—')}</td>
           <td>${fallas.length>0?`<span class="badge b-red">${fallas.length} falla(s)</span>`:'<span class="badge b-green">Sin fallas</span>'}</td>
           <td>${c.tiene_fallas?'<span class="badge b-red">Con fallas</span>':'<span class="badge b-green">OK</span>'}</td>
-          <td><button class="btn btn-sm" onclick='verChecklist(${JSON.stringify(c).replace(/'/g,"&#39;")})'>Ver</button></td>
+          <td><button class="btn btn-sm" onclick="verChecklistId('${escJs(c.id)}')">Ver</button></td>
         </tr>`;
       }).join('');
     }
@@ -3562,6 +3586,9 @@ async function cargarChecklists(){
   }catch(e){tb.innerHTML=`<tr><td colspan="8" style="color:var(--red);padding:12px">Error: ${esc(e.message)}</td></tr>`;}
 }
 
+// El botón "Ver" solo lleva el id: los datos del checklist nunca se escriben dentro del onclick
+let _clPorId=new Map();
+function verChecklistId(id){const c=_clPorId.get(String(id));if(c)verChecklist(c);}
 function verChecklist(c){
   const LABELS={soat:'SOAT',tecnomecanica:'Tecnicomecánica',luces:'Luces',llantas:'Llantas',nivel_aceite:'Nivel aceite',nivel_agua:'Nivel agua',sin_fugas:'Sin fugas',frenos:'Frenos',pito_reversa:'Pito de reversa',falla_motor:'Falla motor/potencia',extintor:'Extintor',botiquin:'Botiquín',cinturon:'Cinturón',plataforma:'Plataforma',termo_refrigeracion:'Termo refrigeración',furgon_interno:'Furgón interno',dano_furgon_interno:'Daño furgón interno'};
   document.getElementById('modal-cl-title').textContent=`Checklist — ${c.vehiculos?.placa||'—'} · ${fmtF(c.fecha)}`;
@@ -3706,16 +3733,17 @@ async function cargarDispDetalle(){
   el.innerHTML='<div class="loading"><div class="spinner"></div></div>';
   try{
     await cargarPrestamos();
-    const{data:vhs}=await db.from('vehiculos').select('id,placa,tipo,figura,estado,regional_id,camion_asociado_id').eq('activo',true).order('placa');
+    const{data:vhs}=await db.from('vehiculos').select('id,placa,tipo,figura,estado,regional_id,camion_asociado_id,es_tercero').eq('activo',true).order('placa');
+    const vhsById=new Map((vhs||[]).map(v=>[v.id,v]));
     const remolques=(vhs||[]).filter(v=>v.tipo==='remolque');
     const noRemolques=(vhs||[]).filter(v=>v.tipo!=='remolque');
     const remMap=new Map();
     remolques.forEach(r=>{if(r.camion_asociado_id)remMap.set(r.camion_asociado_id,r);});
 
-    let qr=db.from('reemplazos_activos').select('titular_id,reemplazo_id').eq('activo',true);
+    let qr=db.from('reemplazos_activos').select('titular_id,reemplazo_id,regional_id').eq('activo',true);
     const{data:reemps}=await qr;
     const reempSet=new Set((reemps||[]).map(r=>r.reemplazo_id));
-    const rMapTit=new Map((reemps||[]).map(r=>[r.titular_id,r.reemplazo_id]));
+    const rMapTit=new Map((reemps||[]).map(r=>[r.reemplazo_id,r.titular_id]));   // reemplazo → titular que cubre
     const{data:terc}=await db.from('vehiculos').select('id,placa,tipo,figura,regional_id,empresa_tercero').eq('activo',true).eq('es_tercero',true);
     const regsShow=REGIONAL_ID?regionales.filter(r=>r.id===REGIONAL_ID):regionales;
 
@@ -3726,19 +3754,21 @@ async function cargarDispDetalle(){
       let titOp=0,titFuera=0;
       vhsR.forEach(v=>{
         if(!cuentaTitularVh(v))return;
+        if(v.es_tercero)return; // terceros cuentan aparte
         const rem=remMap.get(v.id);
         const remFuera=rem && rem.estado!=='disponible';
         if(v.estado!=='disponible' || remFuera){titFuera++;}
         else{titOp++;}
       });
-      const bkR=vhsR.filter(v=>reempSet.has(v.id)).length;
-      const op=titOp+bkR+tcR.length;
+      const bkR=contarCubiertos(reemps,vhsById,r.id);
+      const op=titOp+bkR+tcR.filter(t=>t.figura==='titular').length;
       const ajR=ajusteCupoVh(r.id,new Map(noRemolques.map(v=>[v.id,v])));
       const cupo=Math.max(0,(r.cupo_requerido||0)+ajR.entraRef-ajR.sale);
       const pct=cupo?Math.min(100,Math.round(op*100/cupo)):0;
       const color=pct>=100?'var(--green)':pct>=85?'var(--amber)':'var(--red)';
 
-      const rows=vhsR.map(v=>{
+      // Los terceros de la regional se listan aparte (tcRows)
+      const rows=vhsR.filter(v=>!(v.es_tercero&&v.regional_id===r.id)).map(v=>{
         const rem=remMap.get(v.id);
         const remolqueFuera=rem && rem.estado!=='disponible';
         const enTaller=v.estado!=='disponible' || remolqueFuera;
@@ -3752,14 +3782,14 @@ async function cargarDispDetalle(){
           situacion=`<span class="badge b-red">${bEst(v.estado)}${remInfo}</span>`;
         }
         else if(cuentaTitularVh(v))situacion='<span class="badge b-green">Operando</span>'+(rem?'<span class="badge b-blue" style="margin-left:4px">Bitrain</span>':'');
-        else if(esReemplazo)situacion=`<span class="badge b-amber">Reemplaza: ${titReemPlaca||'—'}</span>`;
+        else if(esReemplazo)situacion=`<span class="badge b-amber">Reemplaza: ${esc(titReemPlaca||'—')}</span>`;
         else situacion='<span class="badge b-gray">En espera</span>';
         return`<tr><td style="font-weight:600">${esc(v.placa)} ${etqVh(v,r.id)}</td><td>${bFig(v.figura)}</td><td>${bEst(v.estado)}</td><td>${situacion}</td></tr>`;
       }).join('')
       // Los prestados a otras regionales se muestran, pero no cuentan aquí
       +prestadosOut.map(v=>`<tr style="opacity:.75"><td style="font-weight:600">${esc(v.placa)}</td><td>${bFig(v.figura)}</td><td>${bEst(v.estado)}</td><td>${etqVh(v,r.id)} <span style="font-size:11px;color:var(--text3)">No cuenta aquí</span></td></tr>`).join('');
 
-      const tcRows=tcR.map(t=>`<tr><td style="font-weight:600">${esc(t.placa)}</td><td>${bFig(t.figura||'titular',true)}</td><td><span class="badge b-green">Operando</span></td><td><span class="badge b-blue">Tercero ${esc(t.empresa_tercero||'')}</span></td></tr>`).join('');
+      const tcRows=tcR.map(t=>`<tr><td style="font-weight:600">${esc(t.placa)}</td><td>${bFig(t.figura||'titular',true)}</td><td>${t.figura!=='backup'?'<span class="badge b-green">Operando</span>':reempSet.has(t.id)?`<span class="badge b-amber">Reemplaza: ${esc(vhsById.get(rMapTit.get(t.id))?.placa||'—')}</span>`:'<span class="badge b-gray">En espera</span>'}</td><td><span class="badge b-blue">Tercero ${esc(t.empresa_tercero||'')}</span></td></tr>`).join('');
 
       return`<div class="card">
         <div class="card-hdr">
@@ -3889,7 +3919,7 @@ async function cargarFuera(){
 }
 async function marcarPerdidaTotal(evId,valor,placa){
   if(!confirm(valor?`¿Marcar ${placa} como PÉRDIDA TOTAL?`:`¿Quitar la marca de pérdida total a ${placa}?`))return;
-  const{error}=await db.from('eventos_mantenimiento').update({perdida_total:valor}).eq('id',evId);
+  const{error}=await verif(db.from('eventos_mantenimiento').update({perdida_total:valor}).eq('id',evId));
   if(error){toast('Error: '+error.message,true);return;}
   toast(valor?`${placa} marcado como pérdida total`:`${placa} ya no está como pérdida total`);
   cargarFuera();if(typeof cargarFueraDash==='function')cargarFueraDash();
@@ -4024,7 +4054,8 @@ function exportarAlertasFiltradas(){
 
 async function resolverAlerta(id){
   if(!confirm('¿Marcar esta alerta como resuelta?'))return;
-  await db.from('alertas').update({estado:'resuelta',updated_at:new Date().toISOString()}).eq('id',id);
+  try{await exigirFila(db.from('alertas').update({estado:'resuelta',updated_at:new Date().toISOString()}).eq('id',id));}
+  catch(e){toast('No se pudo resolver la alerta: '+e.message,true);return;}
   toast('Alerta resuelta ✓');
   cargarAlertas();
   cargarAlDash();
@@ -4250,7 +4281,7 @@ async function guardarConTraslado(id,datos){
   const destino=datos.regional_id||actual.regional_id;
   const cambia=destino!==actual.regional_id;
   if(cambia&&USER_ROL!=='gerente')throw new Error('Solo el gerente puede cambiar la regional de un vehículo.');
-  const{error}=await db.from('vehiculos').update({...datos,regional_id:actual.regional_id}).eq('id',id);
+  const{error}=await verif(db.from('vehiculos').update({...datos,regional_id:actual.regional_id}).eq('id',id));
   if(error)throw error;
   if(cambia){
     const{error:e2}=await db.rpc('trasladar_vehiculo',{p_vehiculo:id,p_regional_destino:destino,p_motivo:null});
@@ -4283,7 +4314,7 @@ async function confirmarRetiro(){
   const fecha=document.getElementById('ret-fecha2').value;
   if(!motivo){toast('Ingresa el motivo',true);return;}
   try{
-    const{error}=await db.from('vehiculos').update({activo:false,estado:'inactivo',fecha_retiro:fecha,motivo_retiro:motivo,updated_at:new Date().toISOString()}).eq('id',vid);
+    const{error}=await verif(db.from('vehiculos').update({activo:false,estado:'inactivo',fecha_retiro:fecha,motivo_retiro:motivo,updated_at:new Date().toISOString()}).eq('id',vid));
     if(error)throw error;
     toast('Vehículo retirado');cerrarModal('modal-ret');cargarFlota();cargarKPIs();
   }catch(e){toast('Error: '+e.message,true);}
@@ -4292,7 +4323,7 @@ async function confirmarRetiro(){
 async function reactivar(vid,placa){
   if(!confirm(`¿Reactivar ${placa}?`))return;
   try{
-    await db.from('vehiculos').update({activo:true,estado:'disponible',fecha_retiro:null,motivo_retiro:null,updated_at:new Date().toISOString()}).eq('id',vid);
+    await exigirFila(db.from('vehiculos').update({activo:true,estado:'disponible',fecha_retiro:null,motivo_retiro:null,updated_at:new Date().toISOString()}).eq('id',vid));
     toast(`${placa} reactivado ✓`);cargarFlota();cargarKPIs();
   }catch(e){toast('Error: '+e.message,true);}
 }
@@ -4318,8 +4349,13 @@ async function prepEntrada(){
     document.getElementById('e-fecha').value=hoy();
 
     // Backups disponibles para reemplazo
-    const backups=(vhs||[]).filter(v=>v.figura==='backup'&&v.estado==='disponible'&&v.tipo!=='remolque');
-    document.getElementById('e-reem-vh').innerHTML='<option value="">Seleccionar...</option>'+backups.map(v=>`<option value="${v.id}" data-tipo="backup">${esc(v.placa)} [${esc(rNombre(v.regional_id))}]</option>`).join('');
+    const backups=(vhs||[]).filter(v=>v.figura==='backup'&&!v.es_tercero&&v.estado==='disponible'&&v.tipo!=='remolque');
+    _reemOpc.backup='<option value="">Seleccionar...</option>'+backups.map(v=>`<option value="${v.id}">${esc(v.placa)} [${esc(rNombre(v.regional_id))}]</option>`).join('');
+    const tercs=await tercerosDisponibles();
+    _reemOpc.tercero=tercs.length
+      ?'<option value="">Seleccionar...</option>'+tercs.map(v=>`<option value="${v.id}">${esc(etqTercero(v))}</option>`).join('')
+      :'<option value="">No hay terceros disponibles: regístralo primero en Terceros</option>';
+    document.getElementById('e-reem-vh').innerHTML=_reemOpc.backup;
     document.getElementById('e-reem-tipo').value='ninguno';
     document.getElementById('e-reem-wrap').style.display='none';
     document.getElementById('e-reem-obs-wrap').style.display='none';
@@ -4327,6 +4363,28 @@ async function prepEntrada(){
 }
 
 function onSelectVh(){}
+
+// Opciones del selector de reemplazo según el tipo elegido
+let _reemOpc={backup:'<option value="">Seleccionar...</option>',tercero:'<option value="">Seleccionar...</option>'};
+// Terceros que pueden cubrir a un titular. Salen de "vehiculos" porque reemplazos_activos.reemplazo_id apunta a esa tabla
+async function tercerosDisponibles(){
+  return await exigir(db.from('vehiculos').select('id,placa,regional_id,empresa_tercero').eq('activo',true).eq('es_tercero',true).eq('estado','disponible').neq('tipo','remolque').order('placa'),'Terceros')||[];
+}
+const etqTercero=v=>`${v.placa} [${rNombre(v.regional_id)}]${v.empresa_tercero?' — '+v.empresa_tercero:''}`;
+// Titulares cubiertos por un reemplazo (en una regional o en todas).
+// Los terceros titulares no se suman aquí porque ya se cuentan aparte. Los registros antiguos sin
+// placa (terceros "manuales") cuentan uno por cada titular cubierto.
+function contarCubiertos(reemps,vhsById,reg){
+  const ids=new Set();let sinPlaca=0;
+  (reemps||[]).forEach(r=>{
+    const v=r.reemplazo_id?vhsById.get(r.reemplazo_id):null;
+    if(reg&&(r.regional_id||v?.regional_id)!==reg)return;
+    if(!r.reemplazo_id){sinPlaca++;return;}
+    if(v&&v.es_tercero&&v.figura==='titular')return;
+    ids.add(r.reemplazo_id);
+  });
+  return ids.size+sinPlaca;
+}
 
 function onReemTipo(){
   const tipo=document.getElementById('e-reem-tipo').value;
@@ -4336,16 +4394,17 @@ function onReemTipo(){
   wrap.style.display='block';
   obsWrap.style.display='block';
   const label=document.getElementById('e-reem-label');
-  if(tipo==='backup'){
-    label.textContent='Vehículo de respaldo';
-  }else{
-    label.textContent='Placa del tercero';
-    document.getElementById('e-reem-vh').innerHTML='<option value="tercero_manual">Ingresar placa manualmente</option>';
-  }
+  label.textContent=tipo==='backup'?'Vehículo de respaldo':'Placa del tercero';
+  document.getElementById('e-reem-vh').innerHTML=_reemOpc[tipo]||'';
 }
 
 async function submitEntrada(e){
   e.preventDefault();
+  if(document.getElementById('e-reem-tipo').value!=='ninguno'){
+    const rv=document.getElementById('e-reem-vh').value;
+    if(!rv){toast('Selecciona el vehículo de reemplazo o elige "Sin reemplazo disponible"',true);return;}
+    if(rv===document.getElementById('e-vh').value){toast('Un vehículo no puede reemplazarse a sí mismo',true);return;}
+  }
   const btn=document.getElementById('btn-ent');btn.disabled=true;btn.textContent='Registrando...';
   const vhSel=document.getElementById('e-vh');const vhOpt=vhSel.options[vhSel.selectedIndex];
   const talSel=document.getElementById('e-taller');const talOpt=talSel.options[talSel.selectedIndex];
@@ -4370,25 +4429,27 @@ async function submitEntrada(e){
     if(error)throw error;
 
     // 2. Actualizar estado del vehículo
-    await db.from('vehiculos').update({estado:origen,updated_at:new Date().toISOString()}).eq('id',vhOpt.value);
+    const avisos=[];
+    await intentar(exigirFila(db.from('vehiculos').update({estado:origen,updated_at:new Date().toISOString()}).eq('id',vhOpt.value),'El estado del vehículo no cambió (corrígelo en Flota)'),avisos);
 
     // 3. Registrar reemplazo si aplica
     if(reemTipo!=='ninguno'&&reemVhId){
-      await db.from('reemplazos_activos').insert({
+      await intentar(exigir(db.from('reemplazos_activos').insert({
         titular_id:vhOpt.value,
-        reemplazo_id:reemVhId!=='tercero_manual'?reemVhId:null,
+        reemplazo_id:reemVhId,
         evento_id:ev.id,
         regional_id:prestVh(vhOpt.value)?.regional_destino||vhOpt.dataset.reg||null,
         fecha_inicio:document.getElementById('e-fecha').value,
         activo:true,
         motivo:reemObs||null,
-      });
+      }),'El reemplazo no se guardó (asígnalo en Fuera de servicio)'),avisos);
     }
 
     e.target.reset();document.getElementById('e-fecha').value=hoy();
     document.getElementById('e-reem-wrap').style.display='none';
     document.getElementById('e-reem-obs-wrap').style.display='none';
-    toast('Entrada registrada ✓');
+    if(avisos.length)avisarParcial('La entrada quedó registrada (no la repitas), pero faltó algo:',avisos);
+    else toast('Entrada registrada ✓');
     await Promise.all([cargarKPIs(),cargarFueraDash()]);ir('fuera');
   }catch(err){toast('Error: '+err.message,true);}
   finally{btn.disabled=false;btn.textContent='Registrar entrada';}
@@ -4424,24 +4485,26 @@ async function submitRetorno(e){
   const vhId=opt.dataset.vh;
   try{
     // 1. Cerrar evento
-    const{error}=await db.from('eventos_mantenimiento').update({
+    const{error}=await verif(db.from('eventos_mantenimiento').update({
       fecha_salida:document.getElementById('r-fecha').value,
       hora_salida:document.getElementById('r-hora').value||null,
       km_entrada:parseInt(document.getElementById('r-km').value)||null,
       costo:parseFloat(document.getElementById('r-costo').value)||null,
       descripcion_trabajo:document.getElementById('r-desc').value,
       estado:'completado',updated_at:new Date().toISOString(),
-    }).eq('id',opt.value);
+    }).eq('id',opt.value));
     if(error)throw error;
 
     // 2. Vehículo vuelve a disponible
-    await db.from('vehiculos').update({estado:'disponible',updated_at:new Date().toISOString()}).eq('id',vhId);
+    const avisos=[];
+    await intentar(exigirFila(db.from('vehiculos').update({estado:'disponible',updated_at:new Date().toISOString()}).eq('id',vhId),'El vehículo no quedó disponible (corrígelo en Flota)'),avisos);
 
     // 3. Cerrar reemplazo activo si existe
-    await db.from('reemplazos_activos').update({activo:false,fecha_fin:document.getElementById('r-fecha').value}).eq('titular_id',vhId).eq('activo',true);
+    await intentar(exigir(db.from('reemplazos_activos').update({activo:false,fecha_fin:document.getElementById('r-fecha').value}).eq('titular_id',vhId).eq('activo',true),'El reemplazo sigue activo'),avisos);
 
     e.target.reset();document.getElementById('r-info-wrap').style.display='none';
-    toast('Retorno registrado — vehículo disponible ✓');
+    if(avisos.length)avisarParcial('El retorno quedó registrado (no lo repitas), pero faltó algo:',avisos);
+    else toast('Retorno registrado — vehículo disponible ✓');
     await Promise.all([cargarKPIs(),cargarFueraDash()]);ir('fuera');
   }catch(err){toast('Error: '+err.message,true);}
   finally{btn.disabled=false;btn.textContent='Registrar retorno';}
@@ -4492,7 +4555,7 @@ async function guardarTercero(){
       if(e2)throw e2;
     } else {
       // Si ya existe, reactivar
-      await db.from('vehiculos').update({activo:true,estado:'disponible',figura,regional_id:regId,empresa_tercero:empresa||null}).eq('placa',placa).eq('es_tercero',true);
+      await exigirFila(db.from('vehiculos').update({activo:true,estado:'disponible',figura,regional_id:regId,empresa_tercero:empresa||null}).eq('placa',placa).eq('es_tercero',true),'El tercero no se reactivó en Flota');
     }
     toast('Tercero activado ✓');cerrarModal('modal-tercero');
     cargarTerceros();cargarKPIs();
@@ -4518,7 +4581,7 @@ async function cargarTerceros(){
       <td>${esc(t.empresa||'—')}</td>
       <td>${esc(rNombre(t.regional_id))}</td>
       <td>${esc(t.tipo||'—')}</td>
-      <td>${t.figura==='backup'?`<span class="badge b-amber">Respaldo${t.titular_reemplazado_id?' → '+titMap[t.titular_reemplazado_id]:''}` +'</span>':'<span class="badge b-green">Titular</span>'}</td>
+      <td>${t.figura==='backup'?`<span class="badge b-amber">Respaldo${t.titular_reemplazado_id?' → '+esc(titMap[t.titular_reemplazado_id]||'—'):''}` +'</span>':'<span class="badge b-green">Titular</span>'}</td>
       <td>${fmtF(t.fecha_inicio)}</td>
       <td>${fmtF(t.fecha_fin)}</td>
       <td style="font-size:12px;color:var(--text2)">${esc(t.observaciones||'—')}</td>
@@ -4533,8 +4596,8 @@ async function cargarTerceros(){
 async function desactivarTercero(id,placa){
   if(!confirm(`¿Desactivar el tercero ${placa}?`))return;
   try{
-    await db.from('vehiculos_terceros').update({activo:false,fecha_fin:hoy()}).eq('id',id);
-    await db.from('vehiculos').update({activo:false,estado:'inactivo'}).eq('placa',placa).eq('es_tercero',true);
+    await exigirFila(db.from('vehiculos_terceros').update({activo:false,fecha_fin:hoy()}).eq('id',id));
+    await exigir(db.from('vehiculos').update({activo:false,estado:'inactivo'}).eq('placa',placa).eq('es_tercero',true),'Se desactivó en Terceros, pero sigue activo en Flota');
     toast(`${placa} desactivado ✓`);
     cargarTerceros();cargarKPIs();
     if(document.getElementById('page-flota')?.classList.contains('active'))cargarFlota();
@@ -4569,11 +4632,12 @@ async function ejecutarMasivo(){
   let ok=0;const errores=[];
   for(const placa of placas){
     const{data:vh}=await db.from('vehiculos').select('id,regional_id').eq('placa',placa).single();
-    if(!vh){errores.push(`${placa}: No encontrado`);continue;}
+    if(!vh){errores.push(`${esc(placa)}: No encontrado`);continue;}
     const{error}=await db.from('eventos_mantenimiento').insert({vehiculo_id:vh.id,taller_id:tallerId,tipo_mantenimiento_id:tmId,regional_id:vh.regional_id,origen:talTipo,tipo,prioridad:prior,fecha_entrada:fecha,descripcion_trabajo:desc||null,estado:'en_proceso'});
-    if(error){errores.push(`${placa}: ${esc(error.message)}`);continue;}
-    await db.from('vehiculos').update({estado:talTipo}).eq('id',vh.id);
+    if(error){errores.push(`${esc(placa)}: ${esc(error.message)}`);continue;}
     ok++;
+    try{await exigirFila(db.from('vehiculos').update({estado:talTipo}).eq('id',vh.id));}
+    catch(e){errores.push(`${esc(placa)}: entrada registrada (no la repitas), pero su estado no cambió: ${esc(e.message)}`);}
   }
   let html=`<div style="font-size:13px;margin-bottom:8px"><strong>${ok} vehículo(s) registrados</strong></div>`;
   if(errores.length)html+=`<div style="font-size:12px;color:var(--red-dark);background:var(--red-bg);padding:8px 12px;border-radius:var(--r)">${errores.join('<br>')}</div>`;
@@ -4594,7 +4658,7 @@ async function guardarCupo(){
   const val=parseInt(document.getElementById('cupo-valor').value)||0;
   if(val<0){toast('El cupo no puede ser negativo',true);return;}
   try{
-    const{error}=await db.from('regionales').update({cupo_requerido:val}).eq('id',id);
+    const{error}=await verif(db.from('regionales').update({cupo_requerido:val}).eq('id',id));
     if(error)throw error;
     const r=regionales.find(x=>x.id===id);
     if(r)r.cupo_requerido=val;
@@ -4610,7 +4674,7 @@ async function confirmarReparacion(vid, placa, critId){
   if(!confirm(`¿Confirmar que ${placa} fue reparado y su criticidad puede bajar?`))return;
   try{
     // Actualizar con puntajes en 1 (todo bien) y liberar bloqueo
-    const{error}=await db.from('criticidad_vehiculo').update({
+    const{error}=await verif(db.from('criticidad_vehiculo').update({
       puntaje_chasis: 1,
       puntaje_furgon: 1,
       puntaje_plataforma: 1,
@@ -4619,7 +4683,7 @@ async function confirmarReparacion(vid, placa, critId){
       fecha_reparacion: hoy(),
       observaciones: 'Reparación confirmada por coordinador',
       fuente: 'manual',
-    }).eq('id', critId);
+    }).eq('id', critId));
     if(error)throw error;
     toast(`${placa} — criticidad actualizada a BAJA ✓`);
     cargarCriticidad();
@@ -4629,14 +4693,14 @@ async function confirmarReparacion(vid, placa, critId){
 // ── Asignar reemplazo desde fuera de servicio ──────────────
 async function asignarReemplazo(eventoId, titularId, titularPlaca){
   // Cargar backups disponibles
-  let q=db.from('vehiculos').select('id,placa,regional_id').eq('activo',true).eq('figura','backup').eq('estado','disponible');
+  let q=db.from('vehiculos').select('id,placa,regional_id,es_tercero').eq('activo',true).eq('figura','backup').eq('estado','disponible');
   if(REGIONAL_ID)q=q.eq('regional_id',REGIONAL_ID);
-  const{data:bks}=await q;
+  let bks,terc;
+  try{bks=await exigir(q,'Respaldos');terc=await tercerosDisponibles();}
+  catch(e){toast('Error: '+e.message,true);return;}
 
-  const{data:terc}=await db.from('vehiculos_terceros').select('id,placa').eq('activo',true);
-
-  const opsBk=(bks||[]).map(v=>`<option value="bk_${v.id}">${esc(v.placa)} [Respaldo]</option>`).join('');
-  const opsTc=(terc||[]).map(t=>`<option value="tc_${t.id}">${esc(t.placa)} [Tercero]</option>`).join('');
+  const opsBk=(bks||[]).filter(v=>!v.es_tercero&&v.id!==titularId).map(v=>`<option value="${v.id}">${esc(v.placa)} [Respaldo]</option>`).join('');
+  const opsTc=terc.filter(v=>v.id!==titularId).map(v=>`<option value="${v.id}">Tercero: ${esc(etqTercero(v))}</option>`).join('');
 
   const sel=`<select id="reem-sel-modal" style="width:100%;padding:10px;font-size:14px;border:0.5px solid var(--border);border-radius:var(--r);margin-bottom:10px">
     <option value="">Sin reemplazo disponible</option>
@@ -4648,8 +4712,8 @@ async function asignarReemplazo(eventoId, titularId, titularPlaca){
   const overlay=document.createElement('div');
   overlay.style='position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:300;display:flex;align-items:center;justify-content:center';
   overlay.innerHTML=`<div style="background:#fff;border-radius:12px;padding:24px;width:100%;max-width:420px;margin:20px">
-    <div style="font-size:14px;font-weight:600;margin-bottom:8px">Asignar reemplazo — ${titularPlaca}</div>
-    <p style="font-size:13px;color:var(--text2);margin-bottom:14px">Selecciona el vehículo que cubrirá la operación mientras ${titularPlaca} está fuera.</p>
+    <div style="font-size:14px;font-weight:600;margin-bottom:8px">Asignar reemplazo — ${esc(titularPlaca)}</div>
+    <p style="font-size:13px;color:var(--text2);margin-bottom:14px">Selecciona el vehículo que cubrirá la operación mientras ${esc(titularPlaca)} está fuera.</p>
     ${sel}
     <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px">
       <button class="btn" onclick="this.closest('[style*=fixed]').remove()">Cancelar</button>
@@ -4664,29 +4728,39 @@ async function guardarReemplazoModal(eventoId, titularId, btn){
   const obs=document.getElementById('reem-obs-modal').value;
   const overlay=btn.closest('[style*=fixed]');
 
-  // Cerrar reemplazo anterior si existe
-  await db.from('reemplazos_activos').update({activo:false,fecha_fin:hoy()}).eq('titular_id',titularId).eq('activo',true);
+  btn.disabled=true;
+  try{
+    // Cerrar reemplazo anterior si existe
+    const cerrados=await exigir(db.from('reemplazos_activos').update({activo:false,fecha_fin:hoy()}).eq('titular_id',titularId).eq('activo',true).select('id'),'No se pudo cerrar el reemplazo anterior')||[];
 
-  if(sel){
-    const esBk=sel.startsWith('bk_');
-    const reemId=sel.replace('bk_','').replace('tc_','');
+    if(sel){
+      try{
+        // Obtener regional del titular
+        const vhData=await exigir(db.from('vehiculos').select('regional_id').eq('id',titularId).single());
 
-    // Obtener regional del titular
-    const{data:vhData}=await db.from('vehiculos').select('regional_id').eq('id',titularId).single();
-
-    await db.from('reemplazos_activos').insert({
-      titular_id: titularId,
-      reemplazo_id: esBk ? reemId : null,
-      evento_id: eventoId,
-      regional_id: prestVh(titularId)?.regional_destino||vhData?.regional_id||REGIONAL_ID,   // donde opera (préstamos)
-      fecha_inicio: hoy(),
-      activo: true,
-      motivo: obs||null,
-    });
-    toast('Reemplazo asignado ✓');
-  }else{
-    toast('Sin reemplazo asignado');
-  }
+        await exigir(db.from('reemplazos_activos').insert({
+          titular_id: titularId,
+          reemplazo_id: sel,
+          evento_id: eventoId,
+          regional_id: prestVh(titularId)?.regional_destino||vhData?.regional_id||REGIONAL_ID,   // donde opera (préstamos)
+          fecha_inicio: hoy(),
+          activo: true,
+          motivo: obs||null,
+        }));
+      }catch(err){
+        // Si el nuevo no se guardó, el anterior vuelve a quedar activo
+        if(cerrados.length){
+          const avisos=[];
+          await intentar(exigirFila(db.from('reemplazos_activos').update({activo:true,fecha_fin:null}).in('id',cerrados.map(c=>c.id)),'el reemplazo anterior quedó cerrado'),avisos);
+          if(avisos.length)err.message+=' — '+avisos[0];
+        }
+        throw err;
+      }
+      toast('Reemplazo asignado ✓');
+    }else{
+      toast('Sin reemplazo asignado');
+    }
+  }catch(e){toast('No se guardó el reemplazo: '+e.message,true);btn.disabled=false;return;}
 
   overlay.remove();
   await Promise.all([cargarKPIs(),cargarFueraDash()]);
@@ -5206,7 +5280,8 @@ async function guardarDocumento(){
         headers:await storageHeaders({'Content-Type':'application/json'}),
         body:JSON.stringify({expiresIn:31536000}),
       });
-      const signData=await signRes.json();
+      const signData=await signRes.json().catch(()=>({}));
+      if(!signRes.ok||!signData.signedURL)throw new Error(signData.message||'El archivo se subió, pero no se pudo crear su enlace');
       archivoUrl=`${SUPABASE_URL}/storage/v1${signData.signedURL}`;
       archivoNombre=archivo.name;
       if(barEl)barEl.style.width='90%';
@@ -5224,13 +5299,13 @@ async function guardarDocumento(){
     if(archivoUrl){docData.archivo_url=archivoUrl;docData.archivo_nombre=archivoNombre;}
 
     // Upsert
-    const{data:existing}=await db.from('documentos_vehiculo').select('id,archivo_url').eq('vehiculo_id',vhId).eq('tipo',tipo).maybeSingle();
+    const existing=await exigir(db.from('documentos_vehiculo').select('id,archivo_url').eq('vehiculo_id',vhId).eq('tipo',tipo).maybeSingle());
     if(existing){
-      await db.from('documentos_vehiculo').update(docData).eq('id',existing.id);
+      await exigirFila(db.from('documentos_vehiculo').update(docData).eq('id',existing.id));
     }else{
-      await db.from('documentos_vehiculo').insert({
+      await exigir(db.from('documentos_vehiculo').insert({
         vehiculo_id:vhId,regional_id:vh?.regional_id||null,tipo,...docData
-      });
+      }));
     }
 
     const progEl=document.getElementById('doc-upload-progress');
@@ -5243,14 +5318,18 @@ async function guardarDocumento(){
     ['doc-numero','doc-expedicion','doc-vencimiento','doc-obs'].forEach(id=>{
       const el=document.getElementById(id);if(el)el.value='';
     });
-    renderDocsFicha(vhId);
-  }catch(e){toast('Error: '+e.message,true);}
+    cargarDocsFicha(vhId);
+  }catch(e){
+    const progEl=document.getElementById('doc-upload-progress');if(progEl)progEl.style.display='none';
+    toast('Error: '+e.message,true);
+  }
   finally{if(btn)btn.disabled=false;}
 }
 
 async function eliminarDoc(docId,vhId){
   if(!confirm('¿Eliminar este documento?'))return;
-  await db.from('documentos_vehiculo').delete().eq('id',docId);
+  try{await exigirFila(db.from('documentos_vehiculo').delete().eq('id',docId));}
+  catch(e){toast('No se pudo eliminar el documento: '+e.message,true);return;}
   cargarDocsFicha(vhId);
 }
 
@@ -5415,18 +5494,18 @@ function calcPeriodo(fecha){
     hasta=new Date(d.getFullYear(),d.getMonth(),20);
   }
   return{
-    desde:desde.toISOString().split('T')[0],
-    hasta:hasta.toISOString().split('T')[0],
+    desde:fechaLocal(desde),
+    hasta:fechaLocal(hasta),
     label:desde.toLocaleDateString('es-CO',{day:'2-digit',month:'short'})+' → '+hasta.toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'numeric'})
   };
 }
 
 function generarPeriodos(){
   const periodos=[];
-  const hoyD=new Date();
+  // Parte del periodo vigente (21 al 20) y retrocede mes a mes
+  const[y,m]=calcPeriodo(hoy()).desde.split('-').map(Number);
   for(let i=0;i<12;i++){
-    const ref=new Date(hoyD.getFullYear(),hoyD.getMonth()-i,21);
-    const p=calcPeriodo(ref.toISOString().split('T')[0]);
+    const p=calcPeriodo(fechaLocal(new Date(y,m-1-i,21)));
     periodos.push(p);
   }
   return periodos;
@@ -5461,10 +5540,17 @@ function diasHabilesEntre(desde,hasta){
   const fin=new Date(hasta+'T00:00:00');
   while(d<=fin){
     const dow=d.getDay();
-    if(dow!==0) dias.push(d.toISOString().split('T')[0]);
+    if(dow!==0) dias.push(fechaLocal(d));
     d.setDate(d.getDate()+1);
   }
   return dias;
+}
+// La disponibilidad solo se mide hasta hoy: los días que no han llegado no cuentan como disponibles
+function hastaMedible(hasta){const h=hoy();return hasta>h?h:hasta;}
+// Horas exigibles de un día: 22, o las transcurridas si es hoy
+function horasBaseDia(dia){
+  const h=hoy();if(dia<h)return 22;if(dia>h)return 0;
+  const n=new Date();return Math.min(22,Math.round((n.getHours()+n.getMinutes()/60)*10)/10);
 }
 
 async function initDispOperativa(){
@@ -5507,6 +5593,7 @@ async function cargarDispOperativa(){
   const desde=document.getElementById('dop-desde').value;
   const hasta=document.getElementById('dop-hasta').value;
   if(!desde||!hasta){toast('Selecciona un rango de fechas',true);return;}
+  if(desde>hoy()){toast('Ese periodo aún no comienza',true);return;}
 
   document.getElementById('dop-cons-body').innerHTML='<tr><td colspan="7" class="loading"><div class="spinner"></div></td></tr>';
   document.getElementById('dop-kpis').style.display='grid';
@@ -5554,7 +5641,7 @@ async function cargarDispOperativa(){
     });
 
     // 4. Calcular por vehículo considerando reemplazos
-    const diasHabiles=diasHabilesEntre(desde,hasta);
+    const diasHabiles=diasHabilesEntre(desde,hastaMedible(hasta)).filter(horasBaseDia);
     const resultado=[];
     let totalBase=0,totalFueraReal=0,totalDisp=0;
 
@@ -5565,12 +5652,12 @@ async function cargarDispOperativa(){
       const detallesDias=[];
 
       for(const dia of diasHabiles){
-        const hbase=22;
+        const hbase=horasBaseDia(dia);
         vhBase+=hbase;
         vhDias++;
 
         // Horas que el titular estuvo fuera ese día
-        const hFueraBruta=calcHorasFueraEnDia(evs,dia);
+        const hFueraBruta=Math.min(hbase,calcHorasFueraEnDia(evs,dia));
 
         if(hFueraBruta===0){
           // Disponible todo el día
@@ -5633,7 +5720,7 @@ async function cargarDispOperativa(){
     document.getElementById('dop-hbase').textContent=Math.round(totalBase)+'h';
     document.getElementById('dop-hfuera').textContent=Math.round(totalFueraReal*10)/10+'h';
     document.getElementById('dop-dias').textContent=diasHabiles.length;
-    document.getElementById('dop-periodo-label').textContent=fmtF(desde)+' → '+fmtF(hasta);
+    document.getElementById('dop-periodo-label').textContent=fmtF(desde)+' → '+fmtF(hasta)+(hasta>hoy()?' (calculado hasta hoy)':'');
 
     // Tabla consolidado
     const tb=document.getElementById('dop-cons-body');
@@ -5688,8 +5775,8 @@ async function cargarDetalleDiario(){
 
     for(const d of diasMostrar){
       const fecha=new Date(d.fecha+'T00:00:00');
-      const hdisp=Math.max(0,22-d.hfueraReal);
-      const pct=Math.round(hdisp/22*1000)/10;
+      const hdisp=Math.max(0,d.hbase-d.hfueraReal);
+      const pct=Math.round(hdisp/d.hbase*1000)/10;
       const color=pct>=90?'var(--green)':pct>=80?'var(--amber)':'var(--red)';
       filas.push(`<tr>
         <td>${fmtF(d.fecha)}</td>
@@ -5774,7 +5861,7 @@ async function guardarEvento(){
   }
 
   try{
-    const{error}=await db.from('eventos_mantenimiento').update({
+    const{error}=await verif(db.from('eventos_mantenimiento').update({
       taller_id:document.getElementById('ev-taller').value,
       tipo_mantenimiento_id:document.getElementById('ev-tipomant').value,
       tipo:document.getElementById('ev-tipo').value,
@@ -5787,7 +5874,7 @@ async function guardarEvento(){
       descripcion_trabajo:document.getElementById('ev-desc').value||null,
       perdida_total:document.getElementById('ev-perdida')?.checked||false,
       updated_at:new Date().toISOString(),
-    }).eq('id',id);
+    }).eq('id',id));
     if(error)throw error;
     toast('Evento actualizado ✓');
     cerrarModal('modal-evento');
@@ -5847,11 +5934,11 @@ async function guardarTerceroEdit(){
     // 1. Actualizar vehiculos_terceros (la regional se cambia aparte, con el traslado)
     const{data:tcOld,error:e0}=await db.from('vehiculos_terceros').select('placa,regional_id').eq('id',id).single();
     if(e0)throw e0;
-    const{error:e1}=await db.from('vehiculos_terceros').update({
+    const{error:e1}=await verif(db.from('vehiculos_terceros').update({
       placa,empresa,tipo,regional_id:tcOld.regional_id,figura,
       titular_reemplazado_id:figura==='backup'?titularId:null,
       fecha_inicio:inicio,fecha_fin:fin,observaciones:obs,
-    }).eq('id',id);
+    }).eq('id',id));
     if(e1)throw e1;
     // 2. Sincronizar en vehiculos (buscar por placa anterior)
     const placaAnterior=tcOld?.placa||placa;
@@ -5871,7 +5958,7 @@ async function guardarTerceroEdit(){
         }
       }else{
         // Tercero que solo existe en vehiculos_terceros
-        const{error:e4}=await db.from('vehiculos_terceros').update({regional_id:regId}).eq('id',id);
+        const{error:e4}=await verif(db.from('vehiculos_terceros').update({regional_id:regId}).eq('id',id));
         if(e4)throw new Error('No se pudo trasladar el tercero. Pide al gerente que haga el cambio.');
       }
     }
@@ -6614,7 +6701,8 @@ async function generarReporteDisponibilidad(){
     const evPorVh={};
     (eventos||[]).forEach(e=>{if(!evPorVh[e.vehiculo_id])evPorVh[e.vehiculo_id]=[];evPorVh[e.vehiculo_id].push(e);});
 
-    const diasHabiles=diasHabilesEntre(desde,hasta);
+    const diasHabiles=diasHabilesEntre(desde,hastaMedible(hasta)).filter(horasBaseDia);
+    if(!diasHabiles.length){toast('No hay días para medir en ese rango',true);return;}
     const filas=[];
 
     for(const vh of (vhs||[])){
@@ -6623,9 +6711,10 @@ async function generarReporteDisponibilidad(){
       let hbase=0,hfuera=0;
 
       for(const dia of diasHabiles){
-        const hf=calcHorasFueraEnDia(evs,dia);
+        const hb=horasBaseDia(dia);
+        const hf=Math.min(hb,calcHorasFueraEnDia(evs,dia));
         const tieneReem=periRemp.some(r=>r.ini<=dia&&r.fin>=dia);
-        hbase+=22;
+        hbase+=hb;
         hfuera+=tieneReem?0:hf;
       }
       const hdisp=hbase-hfuera;
@@ -6634,7 +6723,7 @@ async function generarReporteDisponibilidad(){
         'Regional':rNombre(vh.regional_id),
         'Placa':vh.placa,
         'Días hábiles':diasHabiles.length,
-        'Horas base':hbase,
+        'Horas base':Math.round(hbase*10)/10,
         'Horas fuera':Math.round(hfuera*10)/10,
         'Horas disponibles':Math.round(hdisp*10)/10,
         '% Disponibilidad':pct+'%',
@@ -7056,12 +7145,12 @@ async function guardarLavCelda(){
 
   try{
     if(lavId){
-      await db.from('lavados').update({tipo,estado,observacion:obs,updated_at:new Date().toISOString()}).eq('id',lavId);
+      await exigirFila(db.from('lavados').update({tipo,estado,observacion:obs,updated_at:new Date().toISOString()}).eq('id',lavId));
     } else {
-      await db.from('lavados').insert({
+      await exigir(db.from('lavados').insert({
         vehiculo_id:vhId,regional_id:vh?.regional_id||null,
         fecha,tipo,estado,observacion:obs,
-      });
+      }));
     }
     toast('Guardado ✓');
     cerrarModal('modal-lav-celda');
@@ -7072,7 +7161,8 @@ async function guardarLavCelda(){
 async function borrarLavCelda(){
   const lavId=document.getElementById('lav-celda-lavid').value;
   if(!lavId||!confirm('¿Eliminar este registro?'))return;
-  await db.from('lavados').delete().eq('id',lavId);
+  try{await exigirFila(db.from('lavados').delete().eq('id',lavId));}
+  catch(e){toast('No se pudo eliminar: '+e.message,true);return;}
   toast('Registro eliminado');
   cerrarModal('modal-lav-celda');
   await cargarLavados();
@@ -7578,7 +7668,7 @@ async function abrirArchivoAud(path){
 
 async function retirarDocAud(id){
   if(!confirm('¿Retirar este documento? Dejará de contar para la auditoría (el archivo se conserva).'))return;
-  const{error}=await db.from('auditoria_documentos').update({activo:false}).eq('id',id);
+  const{error}=await verif(db.from('auditoria_documentos').update({activo:false}).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Documento retirado');refrescarAud();actualizarBadgeAuditorias();
 }
@@ -7737,12 +7827,12 @@ async function guardarDocAud(){
     if(eUp)throw eUp;
     if(completaId){
       // Completar el registro que ya tenía la fecha (p. ej. importado del listado de conductores)
-      const{error}=await db.from('auditoria_documentos').update({
+      const{error}=await verif(db.from('auditoria_documentos').update({
         archivo_path:path,archivo_nombre:file.name.slice(0,200),
         numero_documento:document.getElementById('aud-numero').value.trim()||null,
         fecha_expedicion:document.getElementById('aud-exp').value||null,fecha_vencimiento:venc,
         observaciones:document.getElementById('aud-obs').value.trim()||null,titulo:titulo||null,
-      }).eq('id',completaId);
+      }).eq('id',completaId));
       if(error)throw error;
       toast('Soporte cargado ✓');cerrarModal('modal-aud');refrescarAud();actualizarBadgeAuditorias();return;
     }
@@ -7760,19 +7850,21 @@ async function guardarDocAud(){
     }).select('id').single();
     if(error)throw error;
     const reemplaza=document.getElementById('aud-reemplaza').value;
-    if(reemplaza)await db.from('auditoria_documentos').update({activo:false}).eq('id',reemplaza);
+    const avisos=[];
+    if(reemplaza)await intentar(exigirFila(db.from('auditoria_documentos').update({activo:false}).eq('id',reemplaza),'El documento anterior sigue activo'),avisos);
     // Un documento nuevo de un conductor o vehículo reemplaza al anterior del mismo requisito
     else if(!req.multi&&(cond||(req.alcance==='vehiculo'&&vh))){
       let q=db.from('auditoria_documentos').update({activo:false}).eq('requisito',req.k).eq('regional_id',regional).eq('activo',true).neq('id',nuevo.id);
       q=cond?q.eq('conductor_id',cond.id):q.eq('vehiculo_id',vh);
-      await q;
+      await intentar(exigir(q,'El documento anterior sigue activo'),avisos);
     }
     // Soporte de una actividad programada: queda ejecutada
     if(progId){
       const p=(_aud?.prog||[]).find(x=>x.id===progId);
-      if(p&&!p.ejecutada_en)await db.from('auditoria_programacion').update({ejecutada_en:document.getElementById('aud-exp').value||hoy()}).eq('id',progId);
+      if(p&&!p.ejecutada_en)await intentar(exigirFila(db.from('auditoria_programacion').update({ejecutada_en:document.getElementById('aud-exp').value||hoy()}).eq('id',progId),'La actividad programada no quedó como ejecutada'),avisos);
     }
-    toast('Documento guardado ✓');
+    if(avisos.length)avisarParcial('El documento quedó guardado (no lo repitas), pero faltó algo:',avisos);
+    else toast('Documento guardado ✓');
     cerrarModal('modal-aud');
     if(verTodas())document.getElementById('aud-reg').value=regional;
     refrescarAud();actualizarBadgeAuditorias();
@@ -7859,14 +7951,14 @@ async function guardarConductor(){
   if(!datos.nombre||!datos.cedula){toast('Nombre y cédula son obligatorios',true);return;}
   const dup=_conds.find(c=>c.cedula===datos.cedula&&c.id!==id);
   if(dup){toast(`La cédula ya está registrada para ${dup.nombre}`,true);return;}
-  const{error}=id?await db.from('conductores').update(datos).eq('id',id)
+  const{error}=id?await verif(db.from('conductores').update(datos).eq('id',id))
                  :await db.from('conductores').insert({...datos,regional_id:reg,activo:true});
   if(error){toast('Error: '+error.message,true);return;}
   toast(id?'Conductor actualizado ✓':'Conductor agregado ✓');
   limpiarFormCond();cargarListaCond();
 }
 async function toggleActivoCond(id,activar){
-  const{error}=await db.from('conductores').update({activo:activar}).eq('id',id);
+  const{error}=await verif(db.from('conductores').update({activo:activar}).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   cargarListaCond();
 }
@@ -7962,7 +8054,7 @@ async function importarConductores(input){
     }
     const sinVacios=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==null&&v!==''));
     for(const it of items.filter(i=>existentes[i.cedula])){
-      const{error}=await db.from('conductores').update({...sinVacios(limpio(it)),activo:true}).eq('id',existentes[it.cedula]);
+      const{error}=await verif(db.from('conductores').update({...sinVacios(limpio(it)),activo:true}).eq('id',existentes[it.cedula]));
       if(error)errores++;else actualizados++;
     }
     const nf=await registrarFechasImportadas(items);
@@ -7996,7 +8088,7 @@ async function registrarFechasImportadas(items){
       const ex=existentes.filter(d=>d.conductor_id===c.id&&d.requisito===req);
       if(ex.some(d=>d.archivo_path))continue; // ya tiene documento real
       const ph=ex[0];
-      if(ph){if(ph.fecha_vencimiento!==fv){await db.from('auditoria_documentos').update({fecha_vencimiento:fv}).eq('id',ph.id);n++;}continue;}
+      if(ph){if(ph.fecha_vencimiento!==fv){const{error}=await verif(db.from('auditoria_documentos').update({fecha_vencimiento:fv}).eq('id',ph.id));if(!error)n++;}continue;}
       nuevos.push({requisito:req,regional_id:c.regional_id,conductor_id:c.id,persona_nombre:c.nombre,persona_cedula:it.cedula,
         persona_cargo:c.cargo||'Conductor',fecha_vencimiento:fv,observaciones:'Fecha tomada del listado de conductores'});
     }
@@ -8232,19 +8324,19 @@ async function guardarProg(){
     conductor_id:req?.alcance==='persona'?(document.getElementById('prog-cond').value||null):null,
     vehiculo_id:req?.alcance==='vehiculo'?(document.getElementById('prog-vh').value||null):null};
   if(!datos.requisito||!datos.titulo||!datos.fecha_programada){toast('Requisito, actividad y fecha son obligatorios',true);return;}
-  const{error}=id?await db.from('auditoria_programacion').update(datos).eq('id',id)
+  const{error}=id?await verif(db.from('auditoria_programacion').update(datos).eq('id',id))
                  :await db.from('auditoria_programacion').insert({...datos,regional_id:_aud.reg});
   if(error){toast('Error: '+error.message,true);return;}
   toast(id?'Actividad actualizada ✓':'Actividad programada ✓');cerrarModal('modal-prog');cargarAuditorias();
 }
 async function marcarEjecutadaProg(id){
-  const{error}=await db.from('auditoria_programacion').update({ejecutada_en:hoy()}).eq('id',id);
+  const{error}=await verif(db.from('auditoria_programacion').update({ejecutada_en:hoy()}).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Marcada como ejecutada hoy. Si fue otro día, cámbialo en Editar.');cargarAuditorias();
 }
 async function quitarProg(id){
   if(!confirm('¿Quitar esta actividad del cronograma? Los soportes ya cargados se conservan.'))return;
-  const{error}=await db.from('auditoria_programacion').update({activo:false}).eq('id',id);
+  const{error}=await verif(db.from('auditoria_programacion').update({activo:false}).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   cargarAuditorias();
 }
@@ -8487,7 +8579,7 @@ async function guardarFichaCond(){
   const{data:dup}=await db.from('conductores').select('id,nombre,activo,regional_id').eq('cedula',datos.cedula);
   const otro=(dup||[]).find(x=>x.id!==id);
   if(otro){toast(`La cédula ya está registrada para ${otro.nombre}${otro.activo===false?' (retirado: use Reintegrar)':''}`,true);return;}
-  const{error}=id?await db.from('conductores').update(datos).eq('id',id)
+  const{error}=id?await verif(db.from('conductores').update(datos).eq('id',id))
                  :await db.from('conductores').insert({...datos,regional_id:_cp.reg,activo:true});
   if(error){toast('Error: '+error.message,true);return;}
   toast(id?'Conductor actualizado ✓':'Conductor agregado ✓');cerrarModal('modal-fcond');
@@ -8508,14 +8600,14 @@ async function guardarRetiro(){
   if(!f){toast('La fecha de retiro es obligatoria',true);return;}
   const fa=document.getElementById('rt-factiv').value||f;
   if(fa<f&&!confirm('La requisición quedaría activa antes de la fecha de retiro. ¿Continuar?'))return;
-  const{error}=await db.from('conductores').update({activo:false,fecha_retiro:f,fecha_activacion_req:fa,motivo_retiro:document.getElementById('rt-motivo').value,
-    observacion_retiro:document.getElementById('rt-obs').value.trim()||null}).eq('id',id);
+  const{error}=await verif(db.from('conductores').update({activo:false,fecha_retiro:f,fecha_activacion_req:fa,motivo_retiro:document.getElementById('rt-motivo').value,
+    observacion_retiro:document.getElementById('rt-obs').value.trim()||null}).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast(puedeModulo('personal')?'Conductor retirado · se abrió la vacante en Rotación':'Conductor retirado');cerrarModal('modal-retiro');_aud=null;cargarConductoresPage();
 }
 async function reintegrarCond(id){
   if(!confirm('¿Reintegrar este conductor? Volverá a contar en la planta y en las auditorías.'))return;
-  const{error}=await db.from('conductores').update({activo:true,fecha_retiro:null,fecha_activacion_req:null,motivo_retiro:null,observacion_retiro:null,fecha_ingreso:hoy()}).eq('id',id);
+  const{error}=await verif(db.from('conductores').update({activo:true,fecha_retiro:null,fecha_activacion_req:null,motivo_retiro:null,observacion_retiro:null,fecha_ingreso:hoy()}).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Conductor reintegrado. Revisa la fecha de ingreso en Editar.');_aud=null;cargarConductoresPage();
 }
@@ -8534,7 +8626,7 @@ function calcPlanta(){
 async function guardarPlanta(){
   const f=parseFloat(document.getElementById('pl-factor').value);
   if(!(f>0&&f<20)){toast('Factor no válido',true);return;}
-  const{error}=await db.from('regionales').update({factor_conductores:f}).eq('id',_cp.reg);
+  const{error}=await verif(db.from('regionales').update({factor_conductores:f}).eq('id',_cp.reg));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Factor actualizado ✓');cerrarModal('modal-planta');cargarConductoresPage();
 }
@@ -8587,7 +8679,7 @@ function abrirAccesos(){
 async function guardarAccesos(){
   for(const m of ['calidad','personal']){
     const v=document.getElementById('acc-'+m).checked;
-    const{error}=await db.from('config_modulos').update({visible_coordinadores:v,actualizado_en:new Date().toISOString()}).eq('modulo',m);
+    const{error}=await verif(db.from('config_modulos').update({visible_coordinadores:v,actualizado_en:new Date().toISOString()}).eq('modulo',m),'modulo');
     if(error){toast('Error: '+error.message,true);return;}
     MOD_VISIBLE[m]=v;
   }
@@ -8658,7 +8750,7 @@ function abrirPlantillas(){
 async function guardarPlantillas(){
   for(const inp of document.querySelectorAll('#pt-lista input')){
     const v=inp.value===''?null:Math.max(0,parseInt(inp.value,10));
-    const{error}=await db.from('regionales').update({plantilla_total:v}).eq('id',inp.dataset.reg);
+    const{error}=await verif(db.from('regionales').update({plantilla_total:v}).eq('id',inp.dataset.reg));
     if(error){toast('Error: '+error.message,true);return;}
   }
   toast('Personal promedio actualizado ✓');cerrarModal('modal-plantilla');
@@ -8851,7 +8943,7 @@ async function guardarMesRot(){
 }
 async function borrarMesRot(){
   const id=document.getElementById('rm-id').value;if(!id||!confirm('¿Eliminar los datos de este mes? Queda registrado en la bitácora.'))return;
-  const{error}=await db.from('rrhh_rotacion_mensual').delete().eq('id',id);
+  const{error}=await verif(db.from('rrhh_rotacion_mensual').delete().eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Mes eliminado');cerrarModal('modal-rotm');await recargarRotM();pintarRotacion();
 }
@@ -9024,13 +9116,13 @@ async function guardarRequisicion(){
   if(!d.regional_id||!d.cargo||!d.fecha_requisicion){toast('Regional, cargo y fecha de activación son obligatorios',true);return;}
   if(d.fecha_salida&&d.fecha_requisicion<d.fecha_salida&&!confirm('La requisición se activa antes de la salida de la persona. ¿Continuar?'))return;
   if(d.ingresa_nombre&&d.fecha_contratacion_real&&normTxt(d.estado_requisicion)==='VACANTE')d.estado_requisicion='CERRADO';
-  const{error}=id?await db.from('rrhh_requisiciones').update(d).eq('id',id):await db.from('rrhh_requisiciones').insert(d);
+  const{error}=id?await verif(db.from('rrhh_requisiciones').update(d).eq('id',id)):await db.from('rrhh_requisiciones').insert(d);
   if(error){toast('Error: '+(error.code==='23505'?'ese consecutivo ya existe':error.message),true);return;}
   toast('Requisición guardada ✓');cerrarModal('modal-req');cargarRotacion();
 }
 async function borrarRequisicion(){
   const id=document.getElementById('rq-id').value;if(!id||!confirm('¿Eliminar esta requisición? Queda registrado en la bitácora.'))return;
-  const{error}=await db.from('rrhh_requisiciones').delete().eq('id',id);
+  const{error}=await verif(db.from('rrhh_requisiciones').delete().eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Requisición eliminada');cerrarModal('modal-req');cargarRotacion();
 }
@@ -9092,7 +9184,7 @@ async function confirmarImportRot(){
     let nuevos=0,act=0,err=0;
     const ins=items.filter(r=>r.consecutivo==null||!porCons[r.consecutivo]);
     for(let i=0;i<ins.length;i+=100){const{error}=await db.from('rrhh_requisiciones').insert(ins.slice(i,i+100));if(error)err+=Math.min(100,ins.length-i);else nuevos+=Math.min(100,ins.length-i);}
-    for(const r of items.filter(r=>r.consecutivo!=null&&porCons[r.consecutivo])){const{error}=await db.from('rrhh_requisiciones').update(r).eq('id',porCons[r.consecutivo]);if(error)err++;else act++;}
+    for(const r of items.filter(r=>r.consecutivo!=null&&porCons[r.consecutivo])){const{error}=await verif(db.from('rrhh_requisiciones').update(r).eq('id',porCons[r.consecutivo]));if(error)err++;else act++;}
     toast(`Importación: ${nuevos} nueva(s), ${act} actualizada(s)${err?`, ${err} con error`:''}`,err>0);
     cerrarModal('modal-mapeo');_rotImport=null;cargarRotacion();
   }catch(e){toast('Error: '+e.message,true);}
@@ -9244,7 +9336,7 @@ async function guardarAusencia(){
       if(eUp)throw eUp;
       d.soporte_path=path;d.soporte_nombre=f.name.slice(0,200);
     }
-    const{error}=id?await db.from('rrhh_ausentismo').update(d).eq('id',id):await db.from('rrhh_ausentismo').insert(d);
+    const{error}=id?await verif(db.from('rrhh_ausentismo').update(d).eq('id',id)):await db.from('rrhh_ausentismo').insert(d);
     if(error)throw error;
     toast('Ausencia guardada ✓');cerrarModal('modal-aus');
     if(document.getElementById('page-conductores').classList.contains('active'))cargarConductoresPage();else cargarAusentismo();
@@ -9253,7 +9345,7 @@ async function guardarAusencia(){
 }
 async function borrarAusencia(){
   const id=document.getElementById('au-id').value;if(!id||!confirm('¿Eliminar esta ausencia? Queda registrado en la bitácora.'))return;
-  const{error}=await db.from('rrhh_ausentismo').delete().eq('id',id);
+  const{error}=await verif(db.from('rrhh_ausentismo').delete().eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast('Ausencia eliminada');cerrarModal('modal-aus');cargarAusentismo();
 }
@@ -9273,7 +9365,7 @@ function abrirTiposAus(){
   document.getElementById('modal-tiposaus').classList.add('open');
 }
 async function cambiarTipoAus(id,cambio){
-  const{error}=await db.from('rrhh_tipos_ausencia').update(cambio).eq('id',id);
+  const{error}=await verif(db.from('rrhh_tipos_ausencia').update(cambio).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   const t=_tiposAus.find(x=>x.id===id);Object.assign(t,cambio);abrirTiposAus();
 }
@@ -9670,7 +9762,8 @@ async function guardarBPM(){
     if(eD)throw eD;
     // La nueva verificación reemplaza a la anterior del mismo conductor / vehículo
     let qOld=db.from('auditoria_documentos').update({activo:false}).eq('requisito',reqK).eq('regional_id',reg).eq('activo',true).neq('id',docN.id);
-    await (esVh?qOld.eq('vehiculo_id',vh.id):qOld.eq('conductor_id',c.id));
+    const avisos=[];
+    await intentar(exigir(esVh?qOld.eq('vehiculo_id',vh.id):qOld.eq('conductor_id',c.id),'La verificación anterior sigue activa'),avisos);
     const{data:verN,error:eV}=await db.from('bpm_verificaciones').insert({tipo:_bpmModo,regional_id:reg,conductor_id:c?.id||null,persona_nombre:nombreV,persona_cedula:c?.cedula||null,
       vehiculo_id:vh?.id||null,placa:vh?.placa||null,fecha,evaluador,respuestas:v.respuestas,cumple:r.c,no_cumple:r.nc,no_aplica:r.na,
       puntaje:r.pct,resultado:r.res,observaciones:v.observaciones,acciones:v.acciones,documento_id:docN.id}).select('id').single();
@@ -9682,8 +9775,9 @@ async function guardarBPM(){
       // Lo que estaba pendiente y ahora cumple se cierra solo
       const ok=v.respuestas.filter(x=>x.r==='C').map(x=>x.k);
       const cerrar=(_bpm.pend||[]).filter(p=>ok.includes(p.item_k)).map(p=>p.id);
-      if(cerrar.length)await db.from('bpm_hallazgos').update({estado:'cerrado',fecha_cierre:fecha,cierre_obs:`Cumplió en la verificación del ${fmtF(fecha)}`,cerrado_por:evaluador,updated_at:new Date().toISOString()}).in('id',cerrar);
+      if(cerrar.length)await intentar(exigirFila(db.from('bpm_hallazgos').update({estado:'cerrado',fecha_cierre:fecha,cierre_obs:`Cumplió en la verificación del ${fmtF(fecha)}`,cerrado_por:evaluador,updated_at:new Date().toISOString()}).in('id',cerrar),'Los hallazgos que ya cumplen siguen abiertos'),avisos);
     }
+    if(avisos.length)avisarParcial('La verificación quedó guardada (no la repitas), pero faltó algo:',avisos);
     if(eV)toast('El PDF quedó guardado, pero no el detalle: '+(/tipo|bpm_verificaciones/.test(eV.message)?'falta ejecutar inspeccion_bpm_vehiculo.sql':eV.message),true);
     else toast(`${esVh?'Inspección':'Verificación'} guardada ✓ · ${r.pct}% ${r.res}`);
     cerrarModal('modal-bpm');
@@ -9781,7 +9875,7 @@ async function guardarHallazgoBPM(){
     cerrado_por:cerrar?(USER_EMAIL||null):null};
   if(!d.medida){toast('Escribe la medida tomada',true);return;}
   if(cerrar&&!d.cierre_obs){toast('Escribe cómo se verificó la corrección',true);return;}
-  const{error}=await db.from('bpm_hallazgos').update(d).eq('id',id);
+  const{error}=await verif(db.from('bpm_hallazgos').update(d).eq('id',id));
   if(error){toast('Error: '+error.message,true);return;}
   toast(cerrar?'Hallazgo cerrado ✓':'Seguimiento guardado ✓');cerrarModal('modal-bh');cargarHistorialBPM();
 }
@@ -10005,10 +10099,11 @@ async function guardarDocVehiculoMasivo(vhId,tipo,file,exp,venc){
   const up=await fetch(`${SUPABASE_URL}/storage/v1/object/documentos-vehiculos/${filename}`,{method:'POST',headers:await storageHeaders({'x-upsert':'true','Content-Type':file.type}),body:file});
   if(!up.ok){const e=await up.json().catch(()=>({}));throw new Error(e.message||'No se pudo subir el archivo');}
   const sg=await fetch(`${SUPABASE_URL}/storage/v1/object/sign/documentos-vehiculos/${filename}`,{method:'POST',headers:await storageHeaders({'Content-Type':'application/json'}),body:JSON.stringify({expiresIn:31536000})});
-  const sd=await sg.json();
+  const sd=await sg.json().catch(()=>({}));
+  if(!sg.ok||!sd.signedURL)throw new Error(sd.message||'El archivo se subió, pero no se pudo crear su enlace');
   const docData={fecha_expedicion:exp||null,fecha_vencimiento:venc,archivo_url:`${SUPABASE_URL}/storage/v1${sd.signedURL}`,archivo_nombre:file.name,updated_at:new Date().toISOString()};
   const{data:ex}=await db.from('documentos_vehiculo').select('id').eq('vehiculo_id',vhId).eq('tipo',tipo).maybeSingle();
-  const{error}=ex?await db.from('documentos_vehiculo').update(docData).eq('id',ex.id)
+  const{error}=ex?await verif(db.from('documentos_vehiculo').update(docData).eq('id',ex.id))
                  :await db.from('documentos_vehiculo').insert({vehiculo_id:vhId,regional_id:_aud.reg,tipo,...docData});
   if(error)throw error;
 }
@@ -10020,7 +10115,7 @@ async function guardarMasiva(){
   pintarMasiva();
   if(!listos.length){toast('Revisa los archivos marcados con error',true);return;}
   const btn=document.getElementById('mas-btn');btn.disabled=true;
-  const reg=_aud.reg;
+  const reg=_aud.reg,avisos=[];
   for(const r of listos){
     r.estado='subiendo';pintarMasiva();btn.textContent=`Guardando ${listos.indexOf(r)+1} de ${listos.length}…`;
     try{
@@ -10034,8 +10129,8 @@ async function guardarMasiva(){
         const{error:eUp}=await db.storage.from('auditoria-docs').upload(path,r.file,{contentType:tipoArchivoAud(r.file),upsert:false});
         if(eUp)throw eUp;
         if(r.completaId){
-          const{error}=await db.from('auditoria_documentos').update({archivo_path:path,archivo_nombre:r.file.name.slice(0,200),
-            fecha_expedicion:r.exp||null,fecha_vencimiento:r.venc||null}).eq('id',r.completaId);
+          const{error}=await verif(db.from('auditoria_documentos').update({archivo_path:path,archivo_nombre:r.file.name.slice(0,200),
+            fecha_expedicion:r.exp||null,fecha_vencimiento:r.venc||null}).eq('id',r.completaId));
           if(error)throw error;
           r.estado='ok';_masHuboCambios=true;pintarMasiva();continue;
         }
@@ -10052,12 +10147,12 @@ async function guardarMasiva(){
           archivo_path:path,archivo_nombre:r.file.name.slice(0,200)};
         const{data:nuevo,error}=await db.from('auditoria_documentos').insert(fila).select('id').single();
         if(error)throw error;
-        if(pg&&!pg.ejecutada_en){await db.from('auditoria_programacion').update({ejecutada_en:r.exp||hoy()}).eq('id',pg.id);pg.ejecutada_en=r.exp||hoy();}
+        if(pg&&!pg.ejecutada_en){if(await intentar(exigirFila(db.from('auditoria_programacion').update({ejecutada_en:r.exp||hoy()}).eq('id',pg.id),`${r.file.name}: la actividad programada no quedó como ejecutada`),avisos))pg.ejecutada_en=r.exp||hoy();}
         // El documento nuevo reemplaza al anterior del mismo conductor/vehículo (si no es de los que admiten varios)
         if(!req.multi&&(fila.conductor_id||fila.vehiculo_id)){
           let q=db.from('auditoria_documentos').update({activo:false}).eq('requisito',req.k).eq('regional_id',reg).eq('activo',true).neq('id',nuevo.id);
           q=fila.conductor_id?q.eq('conductor_id',fila.conductor_id):q.eq('vehiculo_id',fila.vehiculo_id);
-          await q;
+          await intentar(exigir(q,`${r.file.name}: el documento anterior sigue activo`),avisos);
         }
       }
       r.estado='ok';_masHuboCambios=true;
@@ -10065,6 +10160,7 @@ async function guardarMasiva(){
     pintarMasiva();
   }
   btn.disabled=false;btn.textContent='Guardar todos';
+  if(avisos.length)avisarParcial('Los documentos marcados como guardados sí quedaron (no los repitas), pero faltó algo:',avisos);
   const err=_mas.filter(r=>r.estado==='error').length;
   toast(err?`Terminado con ${err} error(es): revísalos en la tabla`:'Todos los documentos se guardaron ✓',err>0);
   if(_masHuboCambios)actualizarBadgeAuditorias();
@@ -10226,7 +10322,8 @@ async function subirSoporte(){
       headers:await storageHeaders({'Content-Type':'application/json'}),
       body:JSON.stringify({expiresIn:31536000}),
     });
-    const signData=await signRes.json();
+    const signData=await signRes.json().catch(()=>({}));
+    if(!signRes.ok||!signData.signedURL)throw new Error(signData.message||'El archivo se subió, pero no se pudo crear su enlace');
     const archivoUrl=`${SUPABASE_URL}/storage/v1${signData.signedURL}`;
 
     document.getElementById('sop-progress-bar').style.width='90%';
@@ -10264,17 +10361,22 @@ async function subirSoporte(){
 async function eliminarSoporte(id,url){
   if(!confirm('¿Eliminar este soporte?'))return;
   try{
+    // Primero el registro: si la base no lo permite, el archivo se conserva
+    await exigirFila(db.from('soportes_lavados').delete().eq('id',id));
     // Extraer nombre del archivo de la URL
     const parts=url.split('/soportes-lavados/');
+    let archivoOk=true;
     if(parts[1]){
       const filename=parts[1].split('?')[0];
-      await fetch(`${SUPABASE_URL}/storage/v1/object/soportes-lavados/${filename}`,{
-        method:'DELETE',
-        headers:await storageHeaders(),
-      });
+      try{
+        const res=await fetch(`${SUPABASE_URL}/storage/v1/object/soportes-lavados/${filename}`,{
+          method:'DELETE',
+          headers:await storageHeaders(),
+        });
+        archivoOk=res.ok;
+      }catch(e){archivoOk=false;}
     }
-    await db.from('soportes_lavados').delete().eq('id',id);
-    toast('Soporte eliminado');
+    toast(archivoOk?'Soporte eliminado':'Se eliminó el registro, pero el archivo sigue en el almacenamiento',!archivoOk);
     cargarSoportes();
   }catch(e){toast('Error: '+e.message,true);}
 }
@@ -10571,13 +10673,13 @@ async function confirmarCierreNovedad(){
     const horas=nov?.fecha_inicio
       ? Math.round((new Date(cierre)-new Date(nov.fecha_inicio))/36000)/100
       : null;
-    const{error}=await db.from('novedades_operativas').update({
+    const{error}=await verif(db.from('novedades_operativas').update({
       estado:'cerrada',
       fecha_cierre:new Date(cierre).toISOString(),
       tiempo_horas:horas,
       descripcion:obs?((await db.from('novedades_operativas').select('descripcion').eq('id',id).single()).data?.descripcion||'')+' | Cierre: '+obs:undefined,
       updated_at:new Date().toISOString(),
-    }).eq('id',id);
+    }).eq('id',id));
     if(error)throw error;
     toast(`Novedad cerrada — ${horas}h de duración ✓`);
     cerrarModal('modal-cerrar-nov');
@@ -10675,7 +10777,7 @@ async function cargarPanelGerencial(){
       db.from('alertas').select('id,regional_id,prioridad,origen').not('estado','eq','resuelta'),
       db.from('novedades_operativas').select('id,regional_id').eq('estado','activa'),
       db.from('documentos_vehiculo').select('id,regional_id,fecha_vencimiento'),
-      db.from('reemplazos_activos').select('titular_id,reemplazo_id,vehiculos!reemplazos_activos_reemplazo_id_fkey(placa,regional_id)').eq('activo',true),
+      db.from('reemplazos_activos').select('titular_id,reemplazo_id,regional_id,vehiculos!reemplazos_activos_reemplazo_id_fkey(placa,regional_id)').eq('activo',true),
       // cupos ya están en regionales (cargadas globalmente)
     ]);
 
@@ -10689,9 +10791,9 @@ async function cargarPanelGerencial(){
     const remMap=new Map();
     remolques.forEach(r=>{if(r.camion_asociado_id)remMap.set(r.camion_asociado_id,r);});
 
-    const reempSet=new Set((reemps||[]).map(r=>r.reemplazo_id));
+    const vhsById=new Map((vhs||[]).map(v=>[v.id,v]));
     const tcAct=(vhs||[]).filter(v=>v.es_tercero&&v.figura==='titular').length;
-    const bkAct=reempSet.size;
+    const bkAct=contarCubiertos(reemps,vhsById);
 
     let titOp=0,titFuera=0;
     noRemolques.forEach(v=>{
@@ -10736,7 +10838,7 @@ async function cargarPanelGerencial(){
         if(v.estado!=='disponible'||remFuera)titFueraR++;
         else titOpR++;
       });
-      const bkActR=(reemps||[]).filter(rp=>reempSet.has(rp.reemplazo_id)&&(vhs||[]).find(v=>v.id===rp.reemplazo_id)?.regional_id===r.id).length;
+      const bkActR=contarCubiertos(reemps,vhsById,r.id);
       const tcActR=(vhs||[]).filter(v=>v.regional_id===r.id&&v.es_tercero&&v.figura==='titular').length;
       const opR=titOpR+bkActR+tcActR;
       const fueraR=titFueraR;
