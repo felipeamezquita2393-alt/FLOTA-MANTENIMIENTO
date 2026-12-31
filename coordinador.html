@@ -3552,7 +3552,7 @@ async function cargarChecklists(){
   const fecha=document.getElementById('cl-fecha-filtro').value||hoy();
   try{
     await cargarPrestamos();
-    let qc=db.from('checklists').select('*,vehiculos(placa,tipo)').eq('fecha',fecha).order('created_at',{ascending:false});
+    let qc=db.from('checklists').select('*,vehiculos(placa,tipo),vehiculos_terceros(placa)').eq('fecha',fecha).order('created_at',{ascending:false});
     if(REGIONAL_ID)qc=qc.eq('regional_id',REGIONAL_ID);
     const{data:cls,error}=await qc;if(error)throw error;
     _clPorId=new Map((cls||[]).map(c=>[String(c.id),c]));
@@ -3562,8 +3562,8 @@ async function cargarChecklists(){
       tb.innerHTML=cls.map(c=>{
         const fallas=Object.keys(LABELS_CL).filter(k=>c[k]===false);
         return`<tr>
-          <td style="font-weight:600">${esc(c.vehiculos?.placa||'—')} ${c.vehiculo_id?etqVh(c.vehiculo_id):''}</td>
-          <td>${esc(c.conductor_nombre||'—')}</td>
+          <td style="font-weight:600">${esc(c.vehiculos?.placa||c.vehiculos_terceros?.placa||'—')} ${c.vehiculo_id?etqVh(c.vehiculo_id):(c.vehiculo_tercero_id?'<span class="badge b-gray">Tercero</span>':'')}</td>
+          <td>${esc(c.conductor_nombre||'—')}${etqManual(c)}</td>
           <td>${fmtT(c.created_at)}</td>
           <td>${c.km_inicio?c.km_inicio.toLocaleString('es-CO')+' km':'—'}</td>
           <td>${esc(c.combustible||'—')}</td>
@@ -3587,11 +3587,13 @@ async function cargarChecklists(){
 }
 
 // El botón "Ver" solo lleva el id: los datos del checklist nunca se escriben dentro del onclick
+// Nombre escrito por el conductor (no elegido de la lista de la regional)
+const etqManual=c=>c.conductor_manual===true?' <span class="badge b-amber" title="El conductor no estaba en la lista y escribió su nombre">Escrito a mano</span>':'';
 let _clPorId=new Map();
 function verChecklistId(id){const c=_clPorId.get(String(id));if(c)verChecklist(c);}
 function verChecklist(c){
   const LABELS={soat:'SOAT',tecnomecanica:'Tecnicomecánica',luces:'Luces',llantas:'Llantas',nivel_aceite:'Nivel aceite',nivel_agua:'Nivel agua',sin_fugas:'Sin fugas',frenos:'Frenos',pito_reversa:'Pito de reversa',falla_motor:'Falla motor/potencia',extintor:'Extintor',botiquin:'Botiquín',cinturon:'Cinturón',plataforma:'Plataforma',termo_refrigeracion:'Termo refrigeración',furgon_interno:'Furgón interno',dano_furgon_interno:'Daño furgón interno'};
-  document.getElementById('modal-cl-title').textContent=`Checklist — ${c.vehiculos?.placa||'—'} · ${fmtF(c.fecha)}`;
+  document.getElementById('modal-cl-title').textContent=`Checklist — ${c.vehiculos?.placa||c.vehiculos_terceros?.placa||'—'} · ${fmtF(c.fecha)}`;
   const items=Object.entries(LABELS).map(([k,label])=>{
     const val=c[k];
     const badge=val===true?'<span class="badge b-green">Bien</span>':val===false?'<span class="badge b-red">Falla</span>':'<span class="badge b-gray">N/A</span>';
@@ -3599,7 +3601,7 @@ function verChecklist(c){
   }).join('');
   document.getElementById('modal-cl-body').innerHTML=`
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
-      <div><span style="font-size:11px;color:var(--text2)">Conductor</span><div style="font-size:13px;font-weight:500">${esc(c.conductor_nombre||'—')}</div></div>
+      <div><span style="font-size:11px;color:var(--text2)">Conductor</span><div style="font-size:13px;font-weight:500">${esc(c.conductor_nombre||'—')}${etqManual(c)}</div></div>
       <div><span style="font-size:11px;color:var(--text2)">KM</span><div style="font-size:13px;font-weight:500">${c.km_inicio?c.km_inicio.toLocaleString('es-CO')+' km':'—'}</div></div>
       <div><span style="font-size:11px;color:var(--text2)">Combustible</span><div style="font-size:13px">${esc(c.combustible||'—')}</div></div>
       <div><span style="font-size:11px;color:var(--text2)">Hora</span><div style="font-size:13px">${fmtT(c.created_at)}</div></div>

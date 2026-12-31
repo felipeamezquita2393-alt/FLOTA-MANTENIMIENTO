@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
 <title>FlotaOps — Checklist</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 :root{
@@ -79,6 +79,16 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .placa-badge{margin-left:auto}
 .search-input{width:100%;padding:12px 14px;font-size:15px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--bg);outline:none;font-family:inherit;margin-bottom:14px}
 .search-input:focus{border-color:rgba(0,0,0,.35)}
+/* Conductor */
+.cond-lista{max-height:260px;overflow-y:auto;border:0.5px solid var(--border);border-radius:var(--r)}
+.cond-op{display:block;width:100%;text-align:left;padding:13px 14px;font-size:15px;font-family:inherit;color:var(--text);background:var(--bg);border:none;border-bottom:0.5px solid var(--border);cursor:pointer}
+.cond-op:last-child{border-bottom:none}
+.cond-op:active{background:var(--bg2)}
+.cond-vacio{padding:14px;font-size:13px;color:var(--text2);text-align:center}
+.cond-elegido{align-items:center;justify-content:space-between;gap:10px;background:var(--green-bg);color:var(--green-dark);border-radius:var(--r);padding:12px 14px;font-size:15px;font-weight:600}
+.cond-elegido button{font-size:12px;padding:8px 12px;border:0.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--text2);cursor:pointer;font-family:inherit;flex-shrink:0}
+.cond-nolista{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 0;font-size:14px;color:var(--text2);cursor:pointer}
+.cond-nolista input{width:20px;height:20px}
 </style>
 <base target="_blank">
 </head>
@@ -196,9 +206,21 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
       </div>
     </div>
 
-    <div class="field">
-      <label>Nombre del conductor *</label>
-      <input type="text" id="cl-conductor" placeholder="Tu nombre completo">
+    <div class="card">
+      <div class="card-title">¿Quién conduce? <span style="color:#C62828">* obligatorio</span></div>
+      <div id="cond-elegido" class="cond-elegido" style="display:none">
+        <span id="cond-elegido-nombre"></span>
+        <button type="button" onclick="quitarConductor()">Cambiar</button>
+      </div>
+      <div id="cond-buscar">
+        <input class="search-input" type="text" id="cond-q" placeholder="Busca tu nombre..." autocomplete="off" oninput="pintarConductores()" style="margin-bottom:8px">
+        <div id="cond-lista" class="cond-lista"></div>
+      </div>
+      <div id="cond-manual" class="field" style="display:none;margin-bottom:0">
+        <label for="cl-conductor">Escribe tu nombre completo</label>
+        <input type="text" id="cl-conductor" placeholder="Nombre y apellido" maxlength="120">
+      </div>
+      <label class="cond-nolista"><input type="checkbox" id="cond-nolista" onchange="cambiarNoLista()"> No estoy en la lista</label>
     </div>
 
     <button class="btn-main btn-submit" id="btn-enviar" onclick="enviarChecklist()">
@@ -233,105 +255,115 @@ const db=createClient(
 );
 
 // El checklist es de acceso público — no requiere login
-// Los conductores acceden directamente sin cuenta
+// Todo se guarda con la función registrar_checklist de la base, que valida los datos (permisos_3a_preparar.sql)
 
-const ITEMS = ['soat','tecnomecanica','luces','llantas','nivel_aceite','nivel_agua','sin_fugas','frenos','pito_reversa','falla_motor','extintor','botiquin','cinturon','plataforma','termo_refrigeracion','furgon_interno','dano_furgon_interno'];
-const ITEMS_CRITICOS = ['frenos','llantas','nivel_aceite','sin_fugas'];
 const LABELS = {
   soat:'SOAT vigente',tecnomecanica:'Tecnicomecánica',luces:'Luces',
   llantas:'Llantas',nivel_aceite:'Nivel de aceite',nivel_agua:'Nivel de agua',
-  sin_fugas:'Sin fugas',frenos:'Frenos',extintor:'Extintor',
-  botiquin:'Botiquín',cinturon:'Cinturón',
-  pito_reversa:'Pito de reversa',falla_motor:'Falla de motor / pérdida de potencia',
-  plataforma:'Plataforma',termo_refrigeracion:'Termo refrigeración',
-  furgon_interno:'Furgón interno',dano_furgon_interno:'Daño interno del furgón'
+  sin_fugas:'Sin fugas',frenos:'Frenos',pito_reversa:'Pito de reversa',
+  falla_motor:'Falla de motor / pérdida de potencia',extintor:'Extintor',
+  botiquin:'Botiquín',cinturon:'Cinturón',plataforma:'Plataforma',
+  termo_refrigeracion:'Termo refrigeración',furgon_interno:'Furgón interno',
+  dano_furgon_interno:'Daño interno del furgón'
 };
+const ITEMS = Object.keys(LABELS);
 const TOTAL_ITEMS = ITEMS.length + 1; // +1 por KM
+const TXT_ENVIAR = 'Enviar checklist y salir a ruta';
 
 let estado = {};
 let vehiculoActual = null;
 let todosVhs = [];
+let yaEnviaron = new Set();
+let conductores = [];
+let conductorActual = null; // {id,nombre} elegido de la lista
+let envioId = null;         // identifica este envío: si se reintenta por mala señal, la base no lo duplica
 
-// Fecha de Colombia (AAAA-MM-DD), sin importar la hora ni la zona del celular
-const hoy = () => new Date().toLocaleDateString('en-CA',{timeZone:'America/Bogota',year:'numeric',month:'2-digit',day:'2-digit'});
+const $ = id => document.getElementById(id);
+const esc = t => String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sinTildes = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+
+function nuevoId(){
+  if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g,()=>Math.floor(Math.random()*16).toString(16));
+}
 
 function ir(page){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  document.getElementById('page-'+page).classList.add('active');
+  $('page-'+page).classList.add('active');
 }
 
 async function init(){
-  document.getElementById('hdr-fecha').textContent =
-    new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long'});
+  $('hdr-fecha').textContent =
+    new Date().toLocaleDateString('es-CO',{weekday:'long',day:'numeric',month:'long',timeZone:'America/Bogota'});
 
   const{data:regs}=await db.from('regionales').select('id,nombre').eq('activa',true).order('nombre');
-  const sel=document.getElementById('sel-regional');
+  const sel=$('sel-regional');
   (regs||[]).forEach(r=>sel.add(new Option(r.nombre,r.id)));
 }
 
 async function cargarVehiculos(){
-  const regId=document.getElementById('sel-regional').value;
-  const lista=document.getElementById('vh-lista');
-  const search=document.getElementById('search-placa');
+  const regId=$('sel-regional').value;
+  const lista=$('vh-lista');
+  const search=$('search-placa');
+  conductores=[];yaEnviaron=new Set();todosVhs=[];
   if(!regId){lista.innerHTML='<div style="color:var(--text2);font-size:13px;text-align:center;padding:20px">Selecciona una regional</div>';search.style.display='none';return;}
 
   lista.innerHTML='<div class="loading-screen" style="min-height:80px"><div class="loading-spinner"></div></div>';
   search.style.display='block';
   search.value='';
 
-  // Vehículos propios
-  const{data:vhs0}=await db.from('vehiculos')
-    .select('id,placa,tipo,figura,estado,km_actuales,regional_id')
-    .eq('regional_id',regId).eq('activo',true).neq('tipo','remolque')
-    .order('placa');
+  const [rv,rp,rt,rf]=await Promise.all([
+    db.from('vehiculos').select('id,placa,tipo,figura,estado,km_actuales,regional_id')
+      .eq('regional_id',regId).eq('activo',true).neq('tipo','remolque').order('placa'),
+    db.rpc('prestamos_vehiculos_hoy'),
+    db.from('vehiculos_terceros').select('id,placa,tipo,figura,regional_id')
+      .eq('regional_id',regId).eq('activo',true).order('placa'),
+    db.rpc('checklist_formulario',{p_regional:regId}),
+  ]);
+  if($('sel-regional').value!==regId)return; // cambió de regional mientras cargaba
+
+  if(rv.error||rt.error){
+    lista.innerHTML='<div style="color:var(--red-dark);font-size:13px;text-align:center;padding:20px">No se pudieron cargar los vehículos. Revisa tu conexión.<br><button type="button" class="btn-main btn-submit" onclick="cargarVehiculos()">Reintentar</button></div>';
+    search.style.display='none';return;
+  }
+
+  // Si la lista de conductores no carga, se puede escribir el nombre
+  conductores=rf.error?[]:(rf.data?.conductores||[]);
+  yaEnviaron=new Set(rf.error?[]:(rf.data?.enviados||[]));
 
   // Préstamos entre regionales: el vehículo prestado lo reporta la regional donde está hoy
-  const{data:prest,error:ePrest}=await db.rpc('prestamos_vehiculos_hoy');
-  const prs=ePrest?[]:(prest||[]);
-  const prestadoA=new Map(prs.filter(p=>p.regional_origen===regId).map(p=>[p.vehiculo_id,p.regional_destino]));
+  const prs=rp.error?[]:(rp.data||[]);
+  const prestados=new Set(prs.filter(p=>p.regional_origen===regId).map(p=>p.vehiculo_id));
   const idsRecibidos=prs.filter(p=>p.regional_destino===regId).map(p=>p.vehiculo_id);
   let recibidos=[];
   if(idsRecibidos.length){
-    const{data:rv}=await db.from('vehiculos').select('id,placa,tipo,figura,estado,km_actuales,regional_id').in('id',idsRecibidos).eq('activo',true);
-    // Se guarda con la regional donde está (la base también lo hace sola)
-    recibidos=(rv||[]).map(v=>({...v,regional_id:regId,prestado:true}));
+    const{data:r}=await db.from('vehiculos').select('id,placa,tipo,figura,estado,km_actuales,regional_id').in('id',idsRecibidos).eq('activo',true);
+    if($('sel-regional').value!==regId)return;
+    recibidos=(r||[]).map(v=>({...v,regional_id:regId,prestado:true}));
   }
-  const vhs=[...(vhs0||[]).filter(v=>!prestadoA.has(v.id)),...recibidos];
+  const propios=[...(rv.data||[]).filter(v=>!prestados.has(v.id)),...recibidos].map(v=>({...v,esTercero:false}));
 
-  // Vehículos terceros activos
-  const{data:terc}=await db.from('vehiculos_terceros')
-    .select('id,placa,tipo,figura,regional_id')
-    .eq('regional_id',regId).eq('activo',true)
-    .order('placa');
-
-  // Unificar — marcar terceros con flag
-  const vhsPropios=(vhs||[]).map(v=>({...v,esTercero:false}));
-  const vhsTerceros=(terc||[]).map(t=>({
-    id:t.id, placa:t.placa, tipo:t.tipo||'camion',
-    figura:t.figura||'titular', estado:'disponible',
-    km_actuales:null, regional_id:t.regional_id,
-    esTercero:true
+  // Terceros: si la placa ya está en la flota, no se repite
+  const placas=new Set((rv.data||[]).map(v=>v.placa));
+  const terceros=(rt.data||[]).filter(t=>!placas.has(t.placa)).map(t=>({
+    id:t.id,placa:t.placa,tipo:t.tipo||'camion',figura:t.figura||'titular',
+    estado:'disponible',km_actuales:null,regional_id:t.regional_id,esTercero:true
   }));
 
-  todosVhs=[...vhsPropios,...vhsTerceros].sort((a,b)=>a.placa.localeCompare(b.placa));
-
-  // Verificar cuáles ya tienen checklist hoy
-  const{data:cls}=await db.from('checklists').select('vehiculo_id').eq('fecha',hoy());
-  const yaEnviaron=new Set((cls||[]).map(c=>c.vehiculo_id));
-
-  renderVehiculos(todosVhs,yaEnviaron);
+  todosVhs=[...propios,...terceros].sort((a,b)=>a.placa.localeCompare(b.placa));
+  renderVehiculos(todosVhs);
 }
 
-function renderVehiculos(vhs,yaEnviaron){
-  const lista=document.getElementById('vh-lista');
+function renderVehiculos(vhs){
+  const lista=$('vh-lista');
   if(!vhs.length){lista.innerHTML='<div style="color:var(--text2);font-size:13px;text-align:center;padding:20px">Sin vehículos en esta regional</div>';return;}
   lista.innerHTML=vhs.map(v=>{
-    const yaEnvio=yaEnviaron?yaEnviaron.has(v.id):false;
+    const yaEnvio=yaEnviaron.has(v.id);
     const enTaller=v.estado!=='disponible';
-    return`<div class="placa-item" onclick="seleccionarVh('${v.id}')">
+    return`<div class="placa-item" onclick="seleccionarVh('${esc(v.id)}')">
       <div>
-        <div class="placa-num">${v.placa}${v.esTercero?' <span style="font-size:11px;background:#E3F2FD;color:#1565C0;padding:2px 6px;border-radius:99px;font-weight:500">Tercero</span>':''}${v.prestado?' <span style="font-size:11px;background:#EDE7F6;color:#4527A0;padding:2px 6px;border-radius:99px;font-weight:500">Prestado</span>':''}</div>
-        <div class="placa-info">${v.tipo||'Camión'} • ${v.figura==='backup'?'Respaldo':'Titular'}${enTaller?' • En taller':''}</div>
+        <div class="placa-num">${esc(v.placa)}${v.esTercero?' <span style="font-size:11px;background:#E3F2FD;color:#1565C0;padding:2px 6px;border-radius:99px;font-weight:500">Tercero</span>':''}${v.prestado?' <span style="font-size:11px;background:#EDE7F6;color:#4527A0;padding:2px 6px;border-radius:99px;font-weight:500">Prestado</span>':''}</div>
+        <div class="placa-info">${esc(v.tipo||'Camión')} • ${v.figura==='backup'?'Respaldo':'Titular'}${enTaller?' • En taller':''}</div>
       </div>
       <div class="placa-badge">
         ${yaEnvio?'<span class="badge b-green">✓ Enviado</span>':enTaller?'<span class="badge b-gray">En taller</span>':'<span class="badge b-gray">Pendiente</span>'}
@@ -341,47 +373,82 @@ function renderVehiculos(vhs,yaEnviaron){
 }
 
 function filtrarPlacas(){
-  const q=document.getElementById('search-placa').value.trim().toUpperCase();
-  const filtrados=todosVhs.filter(v=>v.placa.includes(q));
-  renderVehiculos(filtrados,null);
+  const q=$('search-placa').value.trim().toUpperCase();
+  renderVehiculos(todosVhs.filter(v=>v.placa.includes(q)));
 }
 
-async function seleccionarVh(vid){
+function seleccionarVh(vid){
   const vh=todosVhs.find(v=>v.id===vid);
   if(!vh)return;
-
-  // Verificar si ya tiene checklist hoy
-  const yaQ = vehiculoActual?.esTercero
-    ? db.from('checklists').select('id').eq('vehiculo_tercero_id',vid).eq('fecha',hoy())
-    : db.from('checklists').select('id').eq('vehiculo_id',vid).eq('fecha',hoy());
-  const{data:ya}=await yaQ.single();
-  if(ya){
-    if(!confirm(`${vh.placa} ya tiene un checklist enviado hoy. ¿Deseas enviar otro?`))return;
-  }
+  if(yaEnviaron.has(vid)&&!confirm(`${vh.placa} ya tiene un checklist enviado hoy. ¿Deseas enviar otro?`))return;
 
   vehiculoActual=vh;
   estado={};
+  envioId=nuevoId();
 
   // Reset UI
-  document.getElementById('cl-placa').textContent=vh.placa+(vh.esTercero?' (Tercero)':'');
-  document.getElementById('cl-info').textContent=`${vh.tipo||'Camión'} • ${vh.figura==='backup'?'Respaldo':'Titular'}${!vh.esTercero&&vh.km_actuales?' • KM: '+vh.km_actuales.toLocaleString('es-CO'):''}`;
-  document.getElementById('cl-km').value='';
-  document.getElementById('cl-km').classList.remove('campo-error');
-  document.getElementById('km-error').style.display='none';
-  document.getElementById('km-ayuda').textContent=!vh.esTercero&&vh.km_actuales?`Último kilometraje registrado: ${vh.km_actuales.toLocaleString('es-CO')} km`:'Escribe el número que marca el tablero, sin puntos ni comas.';
-  document.getElementById('cl-combustible').value='';
-  document.getElementById('cl-obs').value='';
-  document.getElementById('cl-conductor').value='';
-  document.getElementById('alerta-banner').classList.remove('show');
+  $('cl-placa').textContent=vh.placa+(vh.esTercero?' (Tercero)':'');
+  $('cl-info').textContent=`${vh.tipo||'Camión'} • ${vh.figura==='backup'?'Respaldo':'Titular'}${!vh.esTercero&&vh.km_actuales?' • KM: '+vh.km_actuales.toLocaleString('es-CO'):''}`;
+  $('cl-km').value='';
+  $('cl-km').classList.remove('campo-error');
+  $('km-error').style.display='none';
+  $('km-ayuda').textContent=!vh.esTercero&&vh.km_actuales?`Último kilometraje registrado: ${vh.km_actuales.toLocaleString('es-CO')} km`:'Escribe el número que marca el tablero, sin puntos ni comas.';
+  $('cl-combustible').value='';
+  $('cl-obs').value='';
+  $('alerta-banner').classList.remove('show');
+  reiniciarConductor();
 
   // Reset botones
-  const btnEnviar=document.getElementById('btn-enviar');
-  btnEnviar.disabled=false;
-  btnEnviar.textContent='Enviar checklist y salir a ruta';
+  botonEnviar(false);
   document.querySelectorAll('.cbtn').forEach(b=>{b.classList.remove('bien','falla');});
   actualizarProgreso();
   ir('checklist');
   window.scrollTo(0,0);
+}
+
+function botonEnviar(ocupado){
+  const b=$('btn-enviar');
+  b.disabled=ocupado;
+  if(ocupado)b.innerHTML='<div class="spinner"></div>';else b.textContent=TXT_ENVIAR;
+}
+
+// ── Conductor ──
+function reiniciarConductor(){
+  conductorActual=null;
+  $('cond-q').value='';
+  $('cl-conductor').value='';
+  $('cond-nolista').checked=!conductores.length; // sin lista: se escribe el nombre
+  mostrarConductor();
+}
+function mostrarConductor(){
+  const manual=$('cond-nolista').checked;
+  $('cond-elegido').style.display=!manual&&conductorActual?'flex':'none';
+  $('cond-elegido-nombre').textContent=conductorActual?.nombre||'';
+  $('cond-buscar').style.display=!manual&&!conductorActual?'block':'none';
+  $('cond-manual').style.display=manual?'flex':'none';
+  if(!manual&&!conductorActual)pintarConductores();
+}
+function pintarConductores(){
+  const cont=$('cond-lista');
+  const palabras=sinTildes($('cond-q').value).split(/\s+/).filter(Boolean);
+  const hay=conductores.filter(c=>{const n=sinTildes(c.nombre);return palabras.every(p=>n.includes(p));});
+  cont.textContent='';
+  if(!hay.length){
+    const d=document.createElement('div');d.className='cond-vacio';
+    d.textContent=conductores.length?'Ningún conductor coincide. Revisa el nombre o marca "No estoy en la lista".':'No hay conductores para mostrar. Marca "No estoy en la lista" y escribe tu nombre.';
+    cont.appendChild(d);return;
+  }
+  hay.forEach(c=>{
+    const b=document.createElement('button');
+    b.type='button';b.className='cond-op';b.textContent=c.nombre;
+    b.onclick=()=>{conductorActual=c;mostrarConductor();};
+    cont.appendChild(b);
+  });
+}
+function quitarConductor(){conductorActual=null;$('cond-q').value='';mostrarConductor();$('cond-q').focus();}
+function cambiarNoLista(){
+  conductorActual=null;mostrarConductor();
+  $($('cond-nolista').checked?'cl-conductor':'cond-q').focus();
 }
 
 function marcar(btn,tipo,key){
@@ -395,22 +462,22 @@ function marcar(btn,tipo,key){
 
 function actualizarProgreso(){
   const marcados=Object.keys(estado).length;
-  const kmOk=parseInt(document.getElementById('cl-km').value,10)>0?1:0;
+  const kmOk=parseInt($('cl-km').value,10)>0?1:0;
   const total=marcados+kmOk;
   const pct=Math.round(total/TOTAL_ITEMS*100);
-  document.getElementById('prog-fill').style.width=Math.min(100,pct)+'%';
-  document.getElementById('prog-texto').textContent=`${total} de ${TOTAL_ITEMS} ítems`;
+  $('prog-fill').style.width=Math.min(100,pct)+'%';
+  $('prog-texto').textContent=`${total} de ${TOTAL_ITEMS} ítems`;
 }
 
 // El kilometraje es obligatorio para todos los vehículos (propios y terceros)
 function errorKm(msg){
-  const inp=document.getElementById('cl-km'),err=document.getElementById('km-error');
+  const inp=$('cl-km'),err=$('km-error');
   inp.classList.add('campo-error');err.textContent=msg;err.style.display='block';
   inp.scrollIntoView({behavior:'smooth',block:'center'});setTimeout(()=>inp.focus(),300);
   return false;
 }
 function validarKm(){
-  const txt=document.getElementById('cl-km').value.trim();
+  const txt=$('cl-km').value.trim();
   if(!txt)return errorKm('Debes escribir el kilometraje del vehículo para poder enviar el checklist.');
   const km=Number(txt);
   if(!Number.isInteger(km)||km<=0)return errorKm('Escribe el kilometraje en números enteros, sin puntos ni comas (ej: 82300).');
@@ -421,155 +488,65 @@ function validarKm(){
   return true;
 }
 
+const fallasMarcadas=()=>ITEMS.filter(k=>estado[k]===false).map(k=>LABELS[k]);
+
 function actualizarAlertas(){
-  const fallas=Object.entries(estado).filter(([k,v])=>v===false).map(([k])=>LABELS[k]||k);
-  const banner=document.getElementById('alerta-banner');
-  if(fallas.length){
-    document.getElementById('alerta-texto').textContent=fallas.join(', ');
-    banner.classList.add('show');
-  }else{
-    banner.classList.remove('show');
-  }
+  const fallas=fallasMarcadas();
+  $('alerta-texto').textContent=fallas.join(', ');
+  $('alerta-banner').classList.toggle('show',fallas.length>0);
 }
 
 async function enviarChecklist(){
-  const conductor=document.getElementById('cl-conductor').value.trim();
-  const km=document.getElementById('cl-km').value;
-
-  if(!conductor){alert('Por favor ingresa tu nombre.');return;}
+  if($('btn-enviar').disabled)return;
+  const manual=$('cond-nolista').checked;
+  const conductor=manual?$('cl-conductor').value.trim():(conductorActual?.nombre||'');
+  if(manual&&conductor.length<3){alert('Por favor escribe tu nombre completo.');$('cl-conductor').focus();return;}
+  if(!manual&&!conductorActual){alert('Elige tu nombre en la lista. Si no apareces, marca "No estoy en la lista".');$('cond-q').focus();return;}
   if(!validarKm())return;
 
-  // Verificar que todos los ítems estén marcados
+  if(!Object.keys(estado).length){alert('Marca los ítems del checklist antes de enviar.');return;}
   const sinMarcar=ITEMS.filter(k=>estado[k]===undefined);
-  if(sinMarcar.length>0){
-    const faltantes=sinMarcar.map(k=>LABELS[k]).join(', ');
-    if(!confirm(`Faltan por revisar: ${faltantes}. ¿Enviar de todas formas?`))return;
-  }
+  if(sinMarcar.length&&!confirm(`Faltan por revisar: ${sinMarcar.map(k=>LABELS[k]).join(', ')}. ¿Enviar de todas formas?`))return;
 
-  const btn=document.getElementById('btn-enviar');
-  btn.disabled=true;
-  btn.innerHTML='<div class="spinner"></div>';
-
+  botonEnviar(true);
   try{
-    const tieneFallas=Object.values(estado).some(v=>v===false);
-
-    const registro={
+    const km=Number($('cl-km').value.trim());
+    const{data,error}=await db.rpc('registrar_checklist',{p:{
+      id:envioId,
       vehiculo_id:vehiculoActual.id,
-      regional_id:vehiculoActual.regional_id,
-      conductor_nombre:conductor,
-      fecha:hoy(),
-      km_inicio:parseInt(km,10),
-      combustible:document.getElementById('cl-combustible').value||null,
-      observacion:document.getElementById('cl-obs').value||null,
-      // NOTA: tiene_fallas se calcula AUTOMATICAMENTE por el trigger SQL
-      // No enviar desde el frontend
-      // Ítems
-      soat:estado.soat??null,
-      tecnomecanica:estado.tecnomecanica??null,
-      luces:estado.luces??null,
-      llantas:estado.llantas??null,
-      nivel_aceite:estado.nivel_aceite??null,
-      nivel_agua:estado.nivel_agua??null,
-      sin_fugas:estado.sin_fugas??null,
-      frenos:estado.frenos??null,
-      extintor:estado.extintor??null,
-      botiquin:estado.botiquin??null,
-      cinturon:estado.cinturon??null,
-      pito_reversa:estado.pito_reversa??null,
-      falla_motor:estado.falla_motor??null,
-      dano_furgon_interno:estado.dano_furgon_interno??null,
-      plataforma:estado.plataforma??null,
-      termo_refrigeracion:estado.termo_refrigeracion??null,
-      furgon_interno:estado.furgon_interno??null,
-    };
-
-    const{data:clData,error}=await db.from('checklists').insert(registro).select().single();
+      tercero:vehiculoActual.esTercero,
+      conductor_id:manual?null:conductorActual.id,
+      conductor_nombre:manual?conductor:null,
+      km,
+      combustible:$('cl-combustible').value||null,
+      observacion:$('cl-obs').value.trim()||null,
+      items:estado,
+    }});
     if(error)throw error;
+    if(!data?.ok)throw new Error('La base no confirmó el envío. Intenta de nuevo.');
 
-    // Crear alertas automáticas por fallas en checklist
-    // Misma gravedad que usa la criticidad: crítico = alta, importante = media, menor = baja
-    const ITEM_PRIORIDAD={
-      frenos:'alta',llantas:'alta',falla_motor:'alta',sin_fugas:'alta',nivel_aceite:'alta',
-      soat:'alta',tecnomecanica:'alta',extintor:'alta',botiquin:'alta',plataforma:'alta',termo_refrigeracion:'alta',
-      luces:'media',pito_reversa:'media',nivel_agua:'media',cinturon:'media',
-      furgon_interno:'media',dano_furgon_interno:'media'
-    };
-    const ITEM_LABEL={
-      frenos:'Frenos',nivel_aceite:'Nivel de aceite',sin_fugas:'Sin fugas',
-      luces:'Luces',llantas:'Llantas',pito_reversa:'Pito de reversa',
-      soat:'SOAT',tecnomecanica:'Tecnicomecánica',
-      extintor:'Extintor',botiquin:'Botiquín',cinturon:'Cinturón',
-      nivel_agua:'Nivel de agua',plataforma:'Plataforma',
-      termo_refrigeracion:'Termo refrigeración',furgon_interno:'Furgón interno',
-      falla_motor:'Falla de motor / pérdida de potencia',dano_furgon_interno:'Daño interno del furgón'
-    };
-    const fallasAlertas=Object.entries(estado).filter(([k,v])=>v===false&&ITEM_LABEL[k]);
-    if(fallasAlertas.length&&clData){
-      for(const [k] of fallasAlertas){
-        // Verificar si ya existe alerta activa para este vehículo e ítem
-        const{data:existing}=await db.from('alertas')
-          .select('id')
-          .eq('vehiculo_id', vehiculoActual.esTercero?null:vehiculoActual.id)
-          .eq('item_checklist',k)
-          .eq('estado','pendiente')
-          .maybeSingle();
-        if(existing){
-          // Ya existe — actualizar fecha y checklist_id
-          await db.from('alertas').update({
-            checklist_id:clData.id,
-            descripcion:`Falla reportada: ${ITEM_LABEL[k]} — conductor: ${conductor}`,
-            fecha_reporte:new Date().toISOString(),
-            updated_at:new Date().toISOString(),
-          }).eq('id',existing.id);
-        } else {
-          // No existe — crear nueva
-          await db.from('alertas').insert({
-            vehiculo_id:vehiculoActual.esTercero?null:vehiculoActual.id,
-            regional_id:vehiculoActual.regional_id,
-            tipo_alerta:'checklist',
-            origen:'checklist',
-            checklist_id:clData.id,
-            item_checklist:k,
-            descripcion:`Falla reportada: ${ITEM_LABEL[k]} — conductor: ${conductor}`,
-            prioridad:ITEM_PRIORIDAD[k]||'baja',
-            estado:'pendiente',
-            fecha_reporte:new Date().toISOString(),
-          });
-        }
-      }
-    }
-
-    // Actualizar KM del vehículo (solo si no es tercero)
-    if(!vehiculoActual.esTercero && parseInt(km,10)>(vehiculoActual.km_actuales||0)){
-      await db.from('vehiculos').update({km_actuales:parseInt(km),updated_at:new Date().toISOString()}).eq('id',vehiculoActual.id);
-    }
-
-    // La criticidad del vehículo la calcula la base de datos al guardar el checklist (criticidad_ajuste.sql)
+    yaEnviaron.add(vehiculoActual.id);
+    if(!vehiculoActual.esTercero&&!data.km_por_revisar)vehiculoActual.km_actuales=km;
 
     // Mostrar pantalla de éxito
-    const fallas=Object.entries(estado).filter(([k,v])=>v===false).map(([k])=>LABELS[k]);
-    document.getElementById('exito-info').textContent=
-      `${vehiculoActual.placa} • ${conductor} • ${new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'})}`;
-
-    if(fallas.length){
-      document.getElementById('exito-fallas').style.display='block';
-      document.getElementById('exito-fallas-lista').innerHTML=fallas.map(f=>`<li>${f}</li>`).join('');
-    }else{
-      document.getElementById('exito-fallas').style.display='none';
-    }
-
+    const hora=new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit',timeZone:'America/Bogota'});
+    $('exito-info').textContent=`${vehiculoActual.placa} • ${conductor} • ${hora}`+(data.km_por_revisar?' — El kilometraje subió mucho: avisa a tu coordinador para que lo confirme.':'');
+    const fallas=fallasMarcadas();
+    $('exito-fallas').style.display=fallas.length?'block':'none';
+    $('exito-fallas-lista').innerHTML=fallas.map(f=>`<li>${esc(f)}</li>`).join('');
     ir('exito');
     window.scrollTo(0,0);
   }catch(e){
-    alert('Error al enviar: '+e.message);
-    btn.disabled=false;
-    btn.textContent='Enviar checklist y salir a ruta';
+    const red=/fetch|network|load failed/i.test(e.message||'');
+    alert(red?'No hay conexión con el servidor. Tu checklist NO se ha confirmado: revisa la señal y vuelve a pulsar Enviar.':'No se pudo enviar: '+(e.message||'error desconocido'));
+    botonEnviar(false);
   }
 }
 
 function nuevoChecklist(){
   vehiculoActual=null;
   estado={};
+  filtrarPlacas();
   ir('select');
   window.scrollTo(0,0);
 }
